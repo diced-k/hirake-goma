@@ -140,11 +140,7 @@ tools/
   decode-sesame-qr.py # extract a device secret key from a share-key QR (local)
 ```
 
-## Publishing to the Rebble App Store
-
-Submit at [dev-portal.rebble.io](https://dev-portal.rebble.io/) (or
-rebble.io/submit). Build the `.pbw` with `pebble build`, then paste the
-following into the form. Icons and screenshots are in `store-assets/`.
+## Publish Info
 
 - **Publisher:** Mowken Apps
 - **Title:** Hirake Goma
