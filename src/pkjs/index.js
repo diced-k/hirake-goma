@@ -1,12 +1,39 @@
 var Clay = require('pebble-clay');
 var clayConfig = require('./config');
 var sesame = require('./sesame');
+var crypto = require('./crypto');
 
-// Runs inside the config page (this === ClayConfig). Must be self-contained:
-// Clay stringifies it and injects it into the page, so it can't reference any
-// variables from this module. Enforces required fields the HTML5 `pattern`
-// attributes can't: the API key and Lock 1 are mandatory, and each other lock
-// slot is all-or-nothing (fill one field -> all three become required).
+var MAX_LOCKS = 5;
+
+// Commands sent watch -> phone (must match the #defines in hirake-goma.c).
+var CMD_STATUS = 0;
+var CMD_LOCK = 1;
+var CMD_UNLOCK = 2;
+var CMD_TOGGLE = 3;
+var CMD_LIST = 4;
+
+// Lock states sent phone -> watch.
+var ST_UNKNOWN = 0;
+var ST_LOCKED = 1;
+var ST_UNLOCKED = 2;
+var ST_MOVING = 3;
+
+// The only persistent key: an encrypted (and authenticated) blob holding
+// { apiKey, locks: [{name,uuid,secret}] }. Nothing sensitive is ever stored in
+// plaintext.
+var STORE_KEY = 'cfg_enc';
+
+// Runtime-only state; never persisted in plaintext.
+var state = {
+  accountToken: null,
+  pin: '',        // empty unless PIN mode is active (Phase B)
+  cfg: null       // decrypted config cache for this session
+};
+
+// --- Validation (runs inside the config page) -----------------------------
+
+// Self-contained: Clay stringifies and injects this. API key + Lock 1 are
+// always required; locks 2-5 are all-or-nothing.
 function customClay() {
   var clayConfig = this;
   clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, function () {
@@ -41,49 +68,79 @@ function customClay() {
   });
 }
 
-// autoHandleEvents:false so Clay doesn't auto-send settings (incl. secrets) to
-// the watch on webviewclosed; we handle persistence ourselves below.
 var clay = new Clay(clayConfig, customClay, { autoHandleEvents: false });
 
-Pebble.addEventListener('showConfiguration', function () {
-  Pebble.openURL(clay.generateUrl());
-});
+// --- Storage --------------------------------------------------------------
 
-var MAX_LOCKS = 5;
+function getAccountToken() {
+  if (state.accountToken == null) {
+    state.accountToken =
+      (typeof Pebble !== 'undefined' && Pebble.getAccountToken)
+        ? (Pebble.getAccountToken() || '')
+        : '';
+  }
+  return state.accountToken;
+}
 
-// Commands sent watch -> phone (must match the #defines in hirake-goma.c).
-var CMD_STATUS = 0;
-var CMD_LOCK = 1;
-var CMD_UNLOCK = 2;
-var CMD_TOGGLE = 3;
-var CMD_LIST = 4;
+function currentKey() {
+  return crypto.deriveKey(getAccountToken(), state.pin);
+}
 
-// Lock states sent phone -> watch.
-var ST_UNKNOWN = 0;
-var ST_LOCKED = 1;
-var ST_UNLOCKED = 2;
-var ST_MOVING = 3;
+// Migrate any legacy plaintext (old versions / the emulator injection tool)
+// into the encrypted store, then scrub the plaintext.
+function migratePlaintext() {
+  var pa = localStorage.getItem('apiKey');
+  var pl = localStorage.getItem('locks');
+  if (pa == null && pl == null) { return null; }
+  var cfg = { apiKey: pa || '', locks: [] };
+  try { cfg.locks = JSON.parse(pl || '[]'); } catch (e) { cfg.locks = []; }
+  return cfg;
+}
+
+function scrubPlaintext() {
+  localStorage.removeItem('apiKey');
+  localStorage.removeItem('locks');
+  localStorage.removeItem('clay-settings');
+}
+
+// Returns the decrypted config, or null if absent / undecryptable (e.g. wrong
+// PIN). Caches in state.cfg for the session.
+function loadCfg() {
+  if (state.cfg) { return state.cfg; }
+
+  var legacy = migratePlaintext();
+  if (legacy) {
+    saveCfg(legacy); // encrypts + scrubs
+    return state.cfg;
+  }
+
+  var blob = localStorage.getItem(STORE_KEY);
+  if (!blob) { return null; }
+  var cfg = crypto.decryptJSON(blob, currentKey());
+  if (cfg) { state.cfg = cfg; }
+  return cfg;
+}
+
+function saveCfg(cfg) {
+  state.cfg = cfg;
+  localStorage.setItem(STORE_KEY, crypto.encryptJSON(cfg, currentKey()));
+  scrubPlaintext();
+}
 
 function getApiKey() {
-  return localStorage.getItem('apiKey') || '';
+  var cfg = loadCfg();
+  return cfg ? cfg.apiKey : '';
 }
 
-// Returns the configured locks as [{ name, uuid, secret }, ...].
 function loadLocks() {
-  try {
-    return JSON.parse(localStorage.getItem('locks') || '[]');
-  } catch (e) {
-    return [];
-  }
+  var cfg = loadCfg();
+  return cfg ? cfg.locks : [];
 }
 
-// Build the per-request config object the sesame client expects.
+// --- Watch messaging ------------------------------------------------------
+
 function cfgForLock(lock) {
-  return {
-    apiKey: getApiKey(),
-    deviceUUID: lock.uuid,
-    secretKey: lock.secret
-  };
+  return { apiKey: getApiKey(), deviceUUID: lock.uuid, secretKey: lock.secret };
 }
 
 function sendToWatch(dict) {
@@ -98,17 +155,11 @@ function sendError(msg) {
 
 function sendLockList() {
   var locks = loadLocks();
-  var names = locks.map(function (l, i) {
-    return l.name || ('Lock ' + (i + 1));
-  });
-  sendToWatch({
-    LockCount: locks.length,
-    LockNames: names.join('\n')
-  });
+  var names = locks.map(function (l, i) { return l.name || ('Lock ' + (i + 1)); });
+  sendToWatch({ LockCount: locks.length, LockNames: names.join('\n') });
 }
 
 function statusFromResponse(resp) {
-  // SESAME returns CHSesame2Status: "locked" | "unlocked" | "moved" ...
   var s = (resp && resp.CHSesame2Status) ? resp.CHSesame2Status : '';
   if (s.indexOf('unlocked') === 0) { return ST_UNLOCKED; }
   if (s.indexOf('locked') === 0) { return ST_LOCKED; }
@@ -117,8 +168,7 @@ function statusFromResponse(resp) {
 }
 
 function refreshStatus(index) {
-  var locks = loadLocks();
-  var lock = locks[index];
+  var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
   if (!getApiKey()) { sendError('No API key'); return; }
 
@@ -134,20 +184,13 @@ function refreshStatus(index) {
 }
 
 function handleCommand(cmd, index) {
-  if (cmd === CMD_LIST) {
-    sendLockList();
-    return;
-  }
+  if (cmd === CMD_LIST) { sendLockList(); return; }
 
-  var locks = loadLocks();
-  var lock = locks[index];
+  var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
   if (!getApiKey()) { sendError('No API key'); return; }
 
-  if (cmd === CMD_STATUS) {
-    refreshStatus(index);
-    return;
-  }
+  if (cmd === CMD_STATUS) { refreshStatus(index); return; }
 
   var sesameCmd;
   if (cmd === CMD_LOCK) { sesameCmd = sesame.CMD.LOCK; }
@@ -155,15 +198,18 @@ function handleCommand(cmd, index) {
   else { sesameCmd = sesame.CMD.TOGGLE; }
 
   sesame.sendCommand(cfgForLock(lock), sesameCmd, function () {
-    // The command is async on the lock; poll status shortly after.
     setTimeout(function () { refreshStatus(index); }, 2500);
   }, function (err) {
     sendError(err);
   });
 }
 
+// --- Events ---------------------------------------------------------------
+
 Pebble.addEventListener('ready', function () {
+  getAccountToken();
   console.log('hirake-goma pkjs ready');
+  loadCfg();       // triggers migration if needed
   sendLockList();
 });
 
@@ -175,33 +221,50 @@ Pebble.addEventListener('appmessage', function (e) {
   }
 });
 
-// Persist Clay settings locally without forwarding secrets to the watch.
+Pebble.addEventListener('showConfiguration', function () {
+  // Prefill the form by briefly exposing the decrypted values to Clay's URL
+  // generator, then immediately removing them so nothing is persisted.
+  var cfg = loadCfg();
+  if (cfg) {
+    var s = { apiKey: cfg.apiKey };
+    for (var i = 0; i < MAX_LOCKS; i++) {
+      var l = cfg.locks[i];
+      s['name' + i] = l ? l.name : '';
+      s['uuid' + i] = l ? l.uuid : '';
+      s['secret' + i] = l ? l.secret : '';
+    }
+    localStorage.setItem('clay-settings', JSON.stringify(s));
+  }
+  var url = clay.generateUrl();
+  localStorage.removeItem('clay-settings');
+  Pebble.openURL(url);
+});
+
+// Persist settings ourselves (autoHandleEvents:false). Parse the response
+// directly instead of clay.getSettings(), which would write plaintext to
+// localStorage('clay-settings').
 Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) { return; }
-  var dict = clay.getSettings(e.response, false);
+
+  var raw;
+  try { raw = JSON.parse(e.response); } catch (err) { return; }
 
   function val(key) {
-    return (dict[key] && dict[key].value != null)
-      ? String(dict[key].value).trim()
-      : '';
+    var v = raw[key];
+    if (v && typeof v === 'object') { v = v.value; }
+    return (v == null) ? '' : String(v).trim();
   }
 
-  localStorage.setItem('apiKey', val('apiKey'));
-
-  var locks = [];
+  var cfg = { apiKey: val('apiKey'), locks: [] };
   for (var i = 0; i < MAX_LOCKS; i++) {
     var uuid = val('uuid' + i);
     var secret = val('secret' + i);
     if (uuid && secret) {
-      locks.push({
-        name: val('name' + i) || ('Lock ' + (i + 1)),
-        uuid: uuid,
-        secret: secret
-      });
+      cfg.locks.push({ name: val('name' + i) || ('Lock ' + (i + 1)),
+                       uuid: uuid, secret: secret });
     }
   }
-  localStorage.setItem('locks', JSON.stringify(locks));
 
-  // Push the updated list to the watch right away.
+  saveCfg(cfg);
   sendLockList();
 });

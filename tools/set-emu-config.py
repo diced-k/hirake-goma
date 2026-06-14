@@ -14,8 +14,11 @@ Usage:
     python3 tools/set-emu-config.py --platform emery
     python3 tools/set-emu-config.py --file my.json
 
-Then reload the emulator so pkjs re-reads storage:
-    pebble install --emulator basalt
+IMPORTANT: a running emulator keeps localStorage in memory and will clobber
+this file on exit, so stop it first:
+    pebble kill
+    python3 tools/set-emu-config.py
+    pebble install --emulator basalt   # fresh launch re-reads + encrypts storage
 """
 
 import argparse
@@ -97,13 +100,18 @@ def main():
     try:
         db["apiKey"] = api_key
         db["locks"] = json.dumps(locks)
+        # Drop any existing encrypted blob / Clay cache so pkjs re-migrates this
+        # plaintext into a fresh encrypted store on next launch.
+        for stale in ("cfg_enc", "clay-settings"):
+            if stale in db:
+                del db[stale]
     finally:
         db.close()
 
     names = ", ".join(lock["name"] for lock in locks)
     print(f"Wrote {len(locks)} lock(s) [{names}] for {args.platform} emulator.")
     print(f"  store: {store_path}")
-    print(f"Now reload pkjs:  pebble install --emulator {args.platform}")
+    print(f"Now launch fresh:  pebble kill; pebble install --emulator {args.platform}")
 
 
 if __name__ == "__main__":

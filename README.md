@@ -66,11 +66,14 @@ injecting credentials directly:
 
 ```sh
 cp emu-config.local.example.json emu-config.local.json   # then edit with real values
+pebble kill                                              # a running emulator would clobber the file
 python3 tools/set-emu-config.py                          # writes to pkjs localStorage
-pebble install --emulator basalt                         # reload so pkjs re-reads it
+pebble install --emulator basalt                         # fresh launch re-reads + encrypts it
 ```
 
 `emu-config.local.json` holds your real API key / secrets and is gitignored.
+The injected plaintext is migrated into the encrypted store (see below) on first
+launch and then scrubbed.
 
 ## Build
 
