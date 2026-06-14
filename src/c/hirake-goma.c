@@ -251,6 +251,19 @@ static const char *status_word(int status) {
   }
 }
 
+static GColor menu_status_color(int status, bool highlighted) {
+#if defined(PBL_COLOR)
+  if (!highlighted) {
+    switch (status) {
+      case ST_LOCKED:   return GColorJaegerGreen;
+      case ST_UNLOCKED: return GColorOrange;
+      default:          return GColorDarkGray;
+    }
+  }
+#endif
+  return highlighted ? GColorWhite : GColorBlack;
+}
+
 static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
                           MenuIndex *cell_index, void *data) {
   if (s_lock_count == 0) {
@@ -258,15 +271,37 @@ static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
     return;
   }
   int row = cell_index->row;
-  static char subtitle[28];
-  const char *word = status_word(s_lock_status[row]);
+  GRect b = layer_get_bounds(cell_layer);
+  bool hl = menu_cell_layer_is_highlighted(cell_layer);
+  GColor fg = hl ? GColorWhite : GColorBlack;
+
+  const int pct_w = 44;
+  const int left = 5;
+  int text_w = b.size.w - pct_w - left;
+
+  // Battery percentage, right-aligned like an indicator.
   if (s_lock_battery[row] >= 0 && s_lock_battery[row] <= 100) {
-    snprintf(subtitle, sizeof(subtitle), "%s%s%d%%",
-             word, word[0] ? "  " : "", s_lock_battery[row]);
-  } else {
-    snprintf(subtitle, sizeof(subtitle), "%s", word);
+    char pct[8];
+    snprintf(pct, sizeof(pct), "%d%%", s_lock_battery[row]);
+    graphics_context_set_text_color(ctx, fg);
+    graphics_draw_text(ctx, pct, fonts_get_system_font(FONT_KEY_GOTHIC_18),
+                       GRect(b.size.w - pct_w - 4, (b.size.h - 24) / 2, pct_w, 24),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
   }
-  menu_cell_basic_draw(ctx, cell_layer, s_lock_names[row], subtitle, NULL);
+
+  // Lock name (top line, truncates if long).
+  graphics_context_set_text_color(ctx, fg);
+  graphics_draw_text(ctx, s_lock_names[row],
+                     fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+                     GRect(left, 0, text_w, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  // Status word (subtitle line), tinted by state on colour displays.
+  graphics_context_set_text_color(ctx, menu_status_color(s_lock_status[row], hl));
+  graphics_draw_text(ctx, status_word(s_lock_status[row]),
+                     fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                     GRect(left, 22, text_w, 18),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 }
 
 static void menu_select(MenuLayer *menu_layer, MenuIndex *cell_index, void *data) {
