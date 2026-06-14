@@ -1,7 +1,8 @@
 {
   "name": "hirake-goma",
-  "author": "diced-k",
+  "author": "Mowken Apps",
   "version": "1.0.0",
+  "license": "MIT",
   "private": true,
   "keywords": [
     "pebble-app"

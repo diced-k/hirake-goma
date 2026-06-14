@@ -161,3 +161,10 @@ tools/
 
 - **Source code URL:** `https://github.com/diced-k/hirake-goma`
 - **Support email / website:** *(your contact)*
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+Not affiliated with or endorsed by CANDY HOUSE, Inc. "SESAME" is a trademark of
+its respective owner.
