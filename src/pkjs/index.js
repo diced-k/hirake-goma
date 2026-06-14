@@ -67,10 +67,19 @@ function customClay() {
       })(i);
     }
 
-    // PIN field is required only while the "Require PIN" toggle is on.
+    // The PIN field + its help text are only shown (and required) while the
+    // "Require PIN" toggle is on. Visibility and required-ness are flipped
+    // together so a hidden field is never also required (which would silently
+    // block submit).
+    function setVisible(it, vis) {
+      if (it && it.$element) { it.$element.set('$display', vis ? '' : 'none'); }
+    }
     function refreshPin() {
       var toggle = item('pinRequired');
-      setRequired(item('pin'), !!(toggle && toggle.get()));
+      var on = !!(toggle && toggle.get());
+      setVisible(item('pin'), on);
+      setVisible(clayConfig.getItemById('pinHelp'), on);
+      setRequired(item('pin'), on);
     }
     var pinToggle = item('pinRequired');
     if (pinToggle) { pinToggle.on('change', refreshPin); }
