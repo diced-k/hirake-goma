@@ -100,42 +100,41 @@ def save(img, name):
 
 # --- App icons ------------------------------------------------------------
 
+# A vertical key: round bow (ring) at top, shaft down, two teeth near the
+# bottom. `color` is the key colour; `hole` fills the ring's centre (the page
+# background, so it reads as a ring).
+def draw_key(d, s, color, hole):
+    cx = s * 0.5
+    r_out = s * 0.20
+    ring_cy = s * 0.24
+    d.ellipse([cx - r_out, ring_cy - r_out, cx + r_out, ring_cy + r_out], fill=color)
+    r_in = s * 0.10
+    d.ellipse([cx - r_in, ring_cy - r_in, cx + r_in, ring_cy + r_in], fill=hole)
+    sw = max(2, s * 0.11)
+    d.rectangle([cx - sw / 2, ring_cy, cx + sw / 2, s * 0.90], fill=color)
+    th = max(2, s * 0.08)
+    d.rectangle([cx + sw / 2, s * 0.72, cx + sw / 2 + s * 0.15, s * 0.72 + th], fill=color)
+    d.rectangle([cx + sw / 2, s * 0.84, cx + sw / 2 + s * 0.10, s * 0.84 + th], fill=color)
+
+
 def menu_icon(name):
-    # Launcher icon: white padlock on transparent, ~25px (the watch tints it).
-    P = 25
+    # Launcher icon: BLACK key on transparent, ~25px. The launcher shows it as-is
+    # on the white (unselected) rows and inverts it to white on the dark selected
+    # row, so a black source stays visible in both states (a white one vanishes
+    # on the unselected white rows).
+    P = 28
     img = Image.new("RGBA", (P, P), CLEAR)
-    d = ImageDraw.Draw(img)
-    d.arc((7, 3, 17, 14), start=180, end=360, fill=WHITE, width=3)
-    d.line([(7, 8), (7, 13)], fill=WHITE, width=3)
-    d.line([(17, 8), (17, 13)], fill=WHITE, width=3)
-    d.rounded_rectangle([(4, 12), (20, 22)], radius=3, fill=WHITE)
-    d.ellipse([(10, 15), (14, 19)], fill=CLEAR)
-    d.rectangle([(11, 18), (13, 21)], fill=CLEAR)
+    draw_key(ImageDraw.Draw(img), P, (0, 0, 0, 255), CLEAR)
     save(img, name)
 
 
 def store_icon(name, size=144):
-    # Colored square icon for the app store listing.
+    # Colored square icon for the app store listing: white key on green.
+    GREEN = (38, 137, 78, 255)
     img = Image.new("RGBA", (size, size), CLEAR)
     d = ImageDraw.Draw(img)
-    s = size
-    d.rounded_rectangle([(0, 0), (s - 1, s - 1)], radius=s // 6,
-                        fill=(38, 137, 78, 255))  # green
-    cx = s // 2
-    stroke = max(6, s // 16)
-    body_w, body_h = s * 0.42, s * 0.34
-    body = [(cx - body_w / 2, s * 0.50), (cx + body_w / 2, s * 0.50 + body_h)]
-    sh = s * 0.16
-    d.arc([(cx - sh, s * 0.30), (cx + sh, s * 0.30 + 2 * sh)],
-          start=180, end=360, fill=WHITE, width=stroke)
-    d.line([(cx - sh + stroke / 2, s * 0.30 + sh), (cx - sh + stroke / 2, s * 0.52)],
-           fill=WHITE, width=stroke)
-    d.line([(cx + sh - stroke / 2, s * 0.30 + sh), (cx + sh - stroke / 2, s * 0.52)],
-           fill=WHITE, width=stroke)
-    d.rounded_rectangle(body, radius=s // 16, fill=WHITE)
-    kh = s * 0.05
-    d.ellipse([(cx - kh, s * 0.62), (cx + kh, s * 0.62 + 2 * kh)], fill=(38, 137, 78, 255))
-    d.rectangle([(cx - kh / 2, s * 0.66), (cx + kh / 2, s * 0.76)], fill=(38, 137, 78, 255))
+    d.rounded_rectangle([(0, 0), (size - 1, size - 1)], radius=size // 6, fill=GREEN)
+    draw_key(d, size, WHITE, GREEN)
     save(img, name)
 
 
