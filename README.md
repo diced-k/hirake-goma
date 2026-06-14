@@ -178,8 +178,9 @@ Icons live in [`resources/images/`](resources/images/).
 
 - [x] **Launcher icon** — `resources/images/menu_icon.png`, bundled via
       `package.json` (`menuIcon: true`).
-- [x] **Store icon** — `resources/images/store_icon.png` (144×144, colored);
-      upload as the listing's large/small icon (resize as the form requires).
+- [x] **Store icons** — `store_icon.png` (144×144, large) and
+      `store_icon_small.png` (48×48, small) in `resources/images/`. Upload as the
+      listing's large/small icons (the form may ask for exact sizes).
 - [ ] **Marketing banner** (required for watch *apps*) — still to design.
 - [ ] **At least 1 screenshot** (up to 5). Grab them per platform with
       `pebble screenshot --emulator <platform>` (e.g. basalt 144×168,
