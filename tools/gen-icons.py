@@ -98,9 +98,52 @@ def save(img, name):
     print("wrote", os.path.relpath(path, os.path.join(OUT, "..", "..")))
 
 
+# --- App icons ------------------------------------------------------------
+
+def menu_icon(name):
+    # Launcher icon: white padlock on transparent, ~25px (the watch tints it).
+    P = 25
+    img = Image.new("RGBA", (P, P), CLEAR)
+    d = ImageDraw.Draw(img)
+    d.arc((7, 3, 17, 14), start=180, end=360, fill=WHITE, width=3)
+    d.line([(7, 8), (7, 13)], fill=WHITE, width=3)
+    d.line([(17, 8), (17, 13)], fill=WHITE, width=3)
+    d.rounded_rectangle([(4, 12), (20, 22)], radius=3, fill=WHITE)
+    d.ellipse([(10, 15), (14, 19)], fill=CLEAR)
+    d.rectangle([(11, 18), (13, 21)], fill=CLEAR)
+    save(img, name)
+
+
+def store_icon(name, size=144):
+    # Colored square icon for the app store listing.
+    img = Image.new("RGBA", (size, size), CLEAR)
+    d = ImageDraw.Draw(img)
+    s = size
+    d.rounded_rectangle([(0, 0), (s - 1, s - 1)], radius=s // 6,
+                        fill=(38, 137, 78, 255))  # green
+    cx = s // 2
+    stroke = max(6, s // 16)
+    body_w, body_h = s * 0.42, s * 0.34
+    body = [(cx - body_w / 2, s * 0.50), (cx + body_w / 2, s * 0.50 + body_h)]
+    sh = s * 0.16
+    d.arc([(cx - sh, s * 0.30), (cx + sh, s * 0.30 + 2 * sh)],
+          start=180, end=360, fill=WHITE, width=stroke)
+    d.line([(cx - sh + stroke / 2, s * 0.30 + sh), (cx - sh + stroke / 2, s * 0.52)],
+           fill=WHITE, width=stroke)
+    d.line([(cx + sh - stroke / 2, s * 0.30 + sh), (cx + sh - stroke / 2, s * 0.52)],
+           fill=WHITE, width=stroke)
+    d.rounded_rectangle(body, radius=s // 16, fill=WHITE)
+    kh = s * 0.05
+    d.ellipse([(cx - kh, s * 0.62), (cx + kh, s * 0.62 + 2 * kh)], fill=(38, 137, 78, 255))
+    d.rectangle([(cx - kh / 2, s * 0.66), (cx + kh / 2, s * 0.76)], fill=(38, 137, 78, 255))
+    save(img, name)
+
+
 if __name__ == "__main__":
     make("lock_closed.png", open_lock=False)
     make("lock_open.png", open_lock=True)
     ab_padlock("ab_lock.png", open_lock=False)
     ab_padlock("ab_unlock.png", open_lock=True)
     ab_refresh("ab_refresh.png")
+    menu_icon("menu_icon.png")
+    store_icon("store_icon.png", 144)
