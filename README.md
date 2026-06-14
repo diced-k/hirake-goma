@@ -17,8 +17,9 @@ the **PebbleKit JS** layer running on the phone:
 
 SESAME's control endpoint requires each request to be signed with
 `AES-CMAC(secretKey, timestamp)`. pkjs has no crypto library, so a small pure-JS
-AES-128 + CMAC implementation lives in [`src/pkjs/sesame.js`](src/pkjs/sesame.js)
-(verified against the RFC 4493 test vectors).
+AES-128 + CMAC implementation lives in [`src/pkjs/aes.js`](src/pkjs/aes.js)
+(verified against the RFC 4493 test vectors). The same primitives also encrypt
+the stored config — see [Security](#security).
 
 ## Controls
 
@@ -38,8 +39,8 @@ SESAME credentials:
 - **Device UUID** — the SESAME lock's device UUID
 - **Secret Key** — the device secret key (hex)
 
-These are stored only in the phone-side JS (`localStorage`) and are never sent to
-the watch (only the lock names are).
+These are stored **encrypted** on the phone (never in plaintext) and are never
+sent to the watch (only the lock names are). See [Security](#security).
 
 > **Lock names:** the watch renders names with its built-in system font, which
 > covers basic Latin letters and numbers. Characters from other scripts may not
@@ -80,10 +81,11 @@ launch and then scrubbed.
 Credentials never leave the phone except to call the official SESAME API, and
 they are not stored in plaintext.
 
-- **At rest:** the config (API key + per-lock secrets) is stored only as an
-  encrypted, authenticated blob (AES-128-CTR + AES-CMAC tag) in pkjs
-  `localStorage`. The key is derived from the Pebble account token, so a raw
-  `localStorage` / backup dump yields only ciphertext.
+- **At rest:** your **API key, device UUIDs, and per-lock secret keys** are
+  stored only as an encrypted, authenticated blob (AES-128-CTR + AES-CMAC tag)
+  in pkjs `localStorage` — never in plaintext. The key is derived from the
+  Pebble account token, so a raw `localStorage` / backup dump yields only
+  ciphertext.
 - **On the watch:** secrets are never sent to the watch — only the lock names.
 - **Optional PIN:** turn on *Require PIN* in settings to mix a 4-digit PIN into
   the encryption key. You then enter the PIN on the watch to unlock the app each
@@ -93,6 +95,19 @@ they are not stored in plaintext.
   `https://app.candyhouse.co` over HTTPS (required by the SESAME Web API). The
   device secret key is **never transmitted** — only an AES-CMAC signature
   derived from it.
+
+**Settings page and the PIN.** The settings page can only be opened from the
+phone's Pebble app, not the watch. When *Require PIN* is **off**, opening
+settings decrypts and pre-fills your saved values, so the API key and secrets are
+visible in the form. When it is **on**, settings open blank while locked, so the
+secrets are not shown — turn the PIN on if other people may handle your phone.
+
+**Forgot your PIN?** Reinstalling the app does **not** help — `localStorage`
+survives reinstalls, and the saved config cannot be decrypted without the PIN (by
+design). To recover, open the settings page on the phone (it opens even while
+locked), turn *Require PIN* off or set a new PIN, re-enter your API key and
+locks, and Save. This overwrites the old blob; the previous data is discarded but
+no old secret is ever revealed.
 
 Honest limits: without a PIN, at-rest encryption is defense-in-depth — code
 running as the app on a rooted/compromised device can recompute the key from the
@@ -113,14 +128,71 @@ pebble install --emulator basalt   # or --phone <ip> for a real watch
 
 ```
 src/
-  c/hirake-goma.c     # watch UI + AppMessage
+  c/hirake-goma.c     # watch UI: lock menu, control screen, PIN entry
   pkjs/
-    index.js          # message routing, config persistence
-    sesame.js         # SESAME Web API client + AES-CMAC signing
+    index.js          # message routing, encrypted config persistence
+    sesame.js         # SESAME Web API client + request signing
+    aes.js            # pure-JS AES-128 + AES-CMAC primitives
+    crypto.js         # at-rest config encryption (key derivation, CTR, tag)
     config.js         # Clay settings page
+tools/
+  set-emu-config.py   # inject credentials into the emulator (dev only)
+  decode-sesame-qr.py # extract a device secret key from a share-key QR (local)
 ```
+
+## Publishing to the Rebble App Store
+
+Submit at [apps.repebble.com](https://apps.repebble.com/) /
+[rebble.io/submit](https://rebble.io/submit). Build the listing from the copy
+below.
+
+**Build the release:**
+
+```sh
+pebble build   # produces build/hirake-goma.pbw
+```
+
+**Listing copy (paste into the submit form):**
+
+- **Title:** Hirake Goma
+- **Category:** Tools & Utilities
+- **Tagline:** Control your SESAME smart lock from your wrist.
+- **Description:**
+
+  > Lock, unlock, and check your SESAME (Candy House) smart lock straight from
+  > your Pebble. Pick a lock from the menu and use the buttons to lock, unlock,
+  > or toggle it; long-press to refresh status and see battery level. Supports
+  > multiple locks.
+  >
+  > Your SESAME API key and device secret keys are stored encrypted on your
+  > phone, never in plaintext and never sent to the watch. An optional PIN
+  > (entered on the watch) can lock the app so a lost watch can't open your door.
+  > Requires a SESAME Web API key (free from the Candy House dashboard).
+
+- **Source code URL:** `https://github.com/diced-k/hirake-goma`
+- **Support email / website:** *(your contact)*
+
+**Assets to prepare (created separately, not in this repo yet):**
+
+- [ ] **Menu icon** for the app itself — a `resources` PNG declared in
+      `package.json` (shown in the launcher; ~25×25, white-on-transparent).
+- [ ] **Small icon** and **large icon** for the store listing.
+- [ ] **Marketing banner** (required for watch *apps*).
+- [ ] **At least 1 screenshot** (up to 5). Grab them per platform with
+      `pebble screenshot --emulator <platform>` (e.g. basalt 144×168,
+      chalk 180×180, emery 200×228).
+
+**Requirements checklist:**
+
+- [x] Unique, stable UUID (in `package.json`)
+- [x] Built with a non-beta SDK
+- [x] `.pbw` from `pebble build`
+- [ ] App icon + store assets above
+- [ ] Screenshots
 
 ## Status
 
-Early scaffold. The control/signing path is implemented and unit-tested; needs
-end-to-end testing against a real SESAME device.
+Working end-to-end: multi-lock control, status/battery, encrypted at-rest config,
+and optional PIN have all been verified on the emulator (with real SESAME API
+calls). Remaining before release: app icon and store assets, plus a final pass on
+a physical watch.
