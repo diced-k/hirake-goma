@@ -121,8 +121,8 @@ def menu_icon(name):
     # Launcher icon: BLACK key on transparent, ~25px. The launcher shows it as-is
     # on the white (unselected) rows and inverts it to white on the dark selected
     # row, so a black source stays visible in both states (a white one vanishes
-    # on the unselected white rows).
-    P = 28
+    # on the unselected white rows). Max allowed launcher icon size is 25x25.
+    P = 25
     img = Image.new("RGBA", (P, P), CLEAR)
     draw_key(ImageDraw.Draw(img), P, (0, 0, 0, 255), CLEAR)
     save(img, name)
