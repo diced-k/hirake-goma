@@ -65,6 +65,36 @@ var config = [
         attributes: { placeholder: 'x-api-key' }
       }
     ]
+  },
+  {
+    type: 'section',
+    items: [
+      {
+        type: 'heading',
+        defaultValue: 'Security'
+      },
+      {
+        type: 'toggle',
+        messageKey: 'pinRequired',
+        label: 'Require PIN',
+        defaultValue: false
+      },
+      {
+        type: 'text',
+        defaultValue: 'When on, you must enter this 4-digit PIN on the watch to unlock the app each time it opens. Re-enter the PIN below every time you save settings.'
+      },
+      {
+        type: 'input',
+        messageKey: 'pin',
+        label: 'PIN (4 digits)',
+        attributes: {
+          type: 'tel',
+          maxlength: 4,
+          pattern: '[0-9]{4}',
+          placeholder: '4 digits'
+        }
+      }
+    ]
   }
 ];
 

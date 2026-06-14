@@ -27,6 +27,17 @@ static Window *s_menu_window;
 static MenuLayer *s_menu_layer;
 static int s_selected_index = 0;
 
+// --- PIN entry window -----------------------------------------------------
+
+static Window *s_pin_window;
+static TextLayer *s_pin_title_layer;
+static TextLayer *s_pin_digits_layer;
+static TextLayer *s_pin_hint_layer;
+static int s_pin[4];
+static int s_pin_pos;
+static char s_pin_display[16];
+static bool s_pin_window_shown;
+
 // --- Control window -------------------------------------------------------
 
 static Window *s_control_window;
@@ -206,6 +217,138 @@ static void menu_window_unload(Window *window) {
   menu_layer_destroy(s_menu_layer);
 }
 
+// --- PIN entry window -----------------------------------------------------
+
+static void send_pin(void) {
+  DictionaryIterator *iter;
+  if (app_message_outbox_begin(&iter) != APP_MSG_OK) { return; }
+  char pin[5];
+  for (int i = 0; i < 4; i++) { pin[i] = (char)('0' + s_pin[i]); }
+  pin[4] = '\0';
+  dict_write_cstring(iter, MESSAGE_KEY_Pin, pin);
+  app_message_outbox_send();
+}
+
+static void pin_update_display(void) {
+  char *p = s_pin_display;
+  for (int i = 0; i < 4; i++) {
+    if (i == s_pin_pos) {
+      *p++ = '['; *p++ = (char)('0' + s_pin[i]); *p++ = ']';
+    } else {
+      *p++ = ' '; *p++ = (char)('0' + s_pin[i]); *p++ = ' ';
+    }
+  }
+  *p = '\0';
+  text_layer_set_text(s_pin_digits_layer, s_pin_display);
+}
+
+static void pin_reset(void) {
+  for (int i = 0; i < 4; i++) { s_pin[i] = 0; }
+  s_pin_pos = 0;
+}
+
+static void pin_up_handler(ClickRecognizerRef recognizer, void *context) {
+  s_pin[s_pin_pos] = (s_pin[s_pin_pos] + 1) % 10;
+  pin_update_display();
+}
+
+static void pin_down_handler(ClickRecognizerRef recognizer, void *context) {
+  s_pin[s_pin_pos] = (s_pin[s_pin_pos] + 9) % 10;
+  pin_update_display();
+}
+
+static void pin_select_handler(ClickRecognizerRef recognizer, void *context) {
+  if (s_pin_pos < 3) {
+    s_pin_pos++;
+    pin_update_display();
+  } else {
+    text_layer_set_text(s_pin_title_layer, "Checking...");
+    send_pin();
+  }
+}
+
+static void pin_back_handler(ClickRecognizerRef recognizer, void *context) {
+  if (s_pin_pos > 0) {
+    s_pin_pos--;
+    pin_update_display();
+  } else {
+    window_stack_pop(true);
+  }
+}
+
+static void pin_click_config_provider(void *context) {
+  window_single_click_subscribe(BUTTON_ID_UP, pin_up_handler);
+  window_single_click_subscribe(BUTTON_ID_DOWN, pin_down_handler);
+  window_single_click_subscribe(BUTTON_ID_SELECT, pin_select_handler);
+  window_single_click_subscribe(BUTTON_ID_BACK, pin_back_handler);
+}
+
+static void pin_window_load(Window *window) {
+  Layer *root = window_get_root_layer(window);
+  GRect bounds = layer_get_bounds(root);
+
+  s_pin_title_layer = text_layer_create(GRect(0, 18, bounds.size.w, 24));
+  text_layer_set_font(s_pin_title_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
+  text_layer_set_text_alignment(s_pin_title_layer, GTextAlignmentCenter);
+  text_layer_set_background_color(s_pin_title_layer, GColorClear);
+  text_layer_set_text(s_pin_title_layer, "Enter PIN");
+  layer_add_child(root, text_layer_get_layer(s_pin_title_layer));
+
+  s_pin_digits_layer = text_layer_create(
+      GRect(0, (bounds.size.h / 2) - 20, bounds.size.w, 36));
+  text_layer_set_font(s_pin_digits_layer, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD));
+  text_layer_set_text_alignment(s_pin_digits_layer, GTextAlignmentCenter);
+  text_layer_set_background_color(s_pin_digits_layer, GColorClear);
+  layer_add_child(root, text_layer_get_layer(s_pin_digits_layer));
+
+  s_pin_hint_layer = text_layer_create(GRect(0, bounds.size.h - 24, bounds.size.w, 22));
+  text_layer_set_font(s_pin_hint_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
+  text_layer_set_text_alignment(s_pin_hint_layer, GTextAlignmentCenter);
+  text_layer_set_background_color(s_pin_hint_layer, GColorClear);
+  text_layer_set_text(s_pin_hint_layer, "U/D:digit Sel:next");
+  layer_add_child(root, text_layer_get_layer(s_pin_hint_layer));
+
+  pin_update_display();
+}
+
+static void pin_window_unload(Window *window) {
+  text_layer_destroy(s_pin_title_layer);
+  text_layer_destroy(s_pin_digits_layer);
+  text_layer_destroy(s_pin_hint_layer);
+  s_pin_title_layer = NULL;
+  s_pin_digits_layer = NULL;
+  s_pin_hint_layer = NULL;
+  window_destroy(s_pin_window);
+  s_pin_window = NULL;
+  s_pin_window_shown = false;
+}
+
+static void push_pin_window(void) {
+  if (s_pin_window_shown) { return; }
+  pin_reset();
+  s_pin_window = window_create();
+  window_set_click_config_provider(s_pin_window, pin_click_config_provider);
+  window_set_window_handlers(s_pin_window, (WindowHandlers){
+                                              .load = pin_window_load,
+                                              .unload = pin_window_unload,
+                                          });
+  window_stack_push(s_pin_window, true);
+  s_pin_window_shown = true;
+}
+
+static void pin_accepted(void) {
+  if (s_pin_window_shown) { window_stack_remove(s_pin_window, true); }
+}
+
+static void pin_rejected(void) {
+  pin_reset();
+  if (s_pin_digits_layer) {
+    text_layer_set_text(s_pin_title_layer, "Wrong PIN");
+    pin_update_display();
+  }
+  vibes_double_pulse();
+}
+
 // --- AppMessage -----------------------------------------------------------
 
 // Byte length of the UTF-8 character that starts with `c`. Lone continuation
@@ -247,11 +390,27 @@ static void parse_lock_names(const char *names, int count) {
 }
 
 static void inbox_received_callback(DictionaryIterator *iterator, void *context) {
+  Tuple *pin_req_t = dict_find(iterator, MESSAGE_KEY_PinRequired);
+  Tuple *pin_res_t = dict_find(iterator, MESSAGE_KEY_PinResult);
   Tuple *count_t = dict_find(iterator, MESSAGE_KEY_LockCount);
   Tuple *names_t = dict_find(iterator, MESSAGE_KEY_LockNames);
   Tuple *status_t = dict_find(iterator, MESSAGE_KEY_Status);
   Tuple *battery_t = dict_find(iterator, MESSAGE_KEY_Battery);
   Tuple *error_t = dict_find(iterator, MESSAGE_KEY_ErrorMsg);
+
+  // PIN handshake.
+  if (pin_req_t) {
+    push_pin_window();
+    return;
+  }
+  if (pin_res_t) {
+    if ((int)pin_res_t->value->int32 == 1) {
+      pin_accepted();
+    } else {
+      pin_rejected();
+    }
+    return;
+  }
 
   // Lock list update.
   if (count_t) {

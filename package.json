@@ -31,7 +31,10 @@
       "Battery",
       "ErrorMsg",
       "LockNames",
-      "LockCount"
+      "LockCount",
+      "PinRequired",
+      "Pin",
+      "PinResult"
     ],
     "resources": {
       "media": []

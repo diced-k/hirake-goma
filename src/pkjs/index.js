@@ -18,10 +18,11 @@ var ST_LOCKED = 1;
 var ST_UNLOCKED = 2;
 var ST_MOVING = 3;
 
-// The only persistent key: an encrypted (and authenticated) blob holding
-// { apiKey, locks: [{name,uuid,secret}] }. Nothing sensitive is ever stored in
-// plaintext.
+// Persistent keys: an encrypted+authenticated blob holding
+// { apiKey, locks: [{name,uuid,secret}] }, and a non-sensitive flag recording
+// whether a PIN is required (the PIN itself is never stored).
 var STORE_KEY = 'cfg_enc';
+var PIN_FLAG_KEY = 'pin_required';
 
 // Runtime-only state; never persisted in plaintext.
 var state = {
@@ -65,6 +66,15 @@ function customClay() {
         refreshSlot(slot);
       })(i);
     }
+
+    // PIN field is required only while the "Require PIN" toggle is on.
+    function refreshPin() {
+      var toggle = item('pinRequired');
+      setRequired(item('pin'), !!(toggle && toggle.get()));
+    }
+    var pinToggle = item('pinRequired');
+    if (pinToggle) { pinToggle.on('change', refreshPin); }
+    refreshPin();
   });
 }
 
@@ -137,6 +147,24 @@ function loadLocks() {
   return cfg ? cfg.locks : [];
 }
 
+function pinRequiredFlag() {
+  return localStorage.getItem(PIN_FLAG_KEY) === '1';
+}
+
+// Locked = a PIN is required but we can't decrypt yet (no/incorrect session PIN).
+function isLocked() {
+  return pinRequiredFlag() && loadCfg() === null;
+}
+
+// Try to unlock with a PIN entered on the watch. Returns true on success.
+function tryUnlock(pin) {
+  state.pin = String(pin || '');
+  state.cfg = null;
+  if (loadCfg()) { return true; }
+  state.pin = '';
+  return false;
+}
+
 // --- Watch messaging ------------------------------------------------------
 
 function cfgForLock(lock) {
@@ -184,6 +212,9 @@ function refreshStatus(index) {
 }
 
 function handleCommand(cmd, index) {
+  // While locked, prompt for the PIN instead of acting.
+  if (isLocked()) { sendToWatch({ PinRequired: 1 }); return; }
+
   if (cmd === CMD_LIST) { sendLockList(); return; }
 
   var lock = loadLocks()[index];
@@ -210,11 +241,22 @@ Pebble.addEventListener('ready', function () {
   getAccountToken();
   console.log('hirake-goma pkjs ready');
   loadCfg();       // triggers migration if needed
-  sendLockList();
+  if (isLocked()) { sendToWatch({ PinRequired: 1 }); } else { sendLockList(); }
 });
 
 Pebble.addEventListener('appmessage', function (e) {
   var payload = e.payload || {};
+
+  if (typeof payload.Pin !== 'undefined') {
+    if (tryUnlock(payload.Pin)) {
+      sendToWatch({ PinResult: 1 });
+      sendLockList();
+    } else {
+      sendToWatch({ PinResult: 0 });
+    }
+    return;
+  }
+
   if (typeof payload.Command !== 'undefined') {
     var index = (typeof payload.Index !== 'undefined') ? payload.Index : 0;
     handleCommand(payload.Command, index);
@@ -224,17 +266,18 @@ Pebble.addEventListener('appmessage', function (e) {
 Pebble.addEventListener('showConfiguration', function () {
   // Prefill the form by briefly exposing the decrypted values to Clay's URL
   // generator, then immediately removing them so nothing is persisted.
+  var s = { pinRequired: pinRequiredFlag() }; // PIN itself is never prefilled
   var cfg = loadCfg();
   if (cfg) {
-    var s = { apiKey: cfg.apiKey };
+    s.apiKey = cfg.apiKey;
     for (var i = 0; i < MAX_LOCKS; i++) {
       var l = cfg.locks[i];
       s['name' + i] = l ? l.name : '';
       s['uuid' + i] = l ? l.uuid : '';
       s['secret' + i] = l ? l.secret : '';
     }
-    localStorage.setItem('clay-settings', JSON.stringify(s));
   }
+  localStorage.setItem('clay-settings', JSON.stringify(s));
   var url = clay.generateUrl();
   localStorage.removeItem('clay-settings');
   Pebble.openURL(url);
@@ -254,6 +297,11 @@ Pebble.addEventListener('webviewclosed', function (e) {
     if (v && typeof v === 'object') { v = v.value; }
     return (v == null) ? '' : String(v).trim();
   }
+  function boolVal(key) {
+    var v = raw[key];
+    if (v && typeof v === 'object') { v = v.value; }
+    return v === true || v === 1 || v === '1' || v === 'true';
+  }
 
   var cfg = { apiKey: val('apiKey'), locks: [] };
   for (var i = 0; i < MAX_LOCKS; i++) {
@@ -265,6 +313,11 @@ Pebble.addEventListener('webviewclosed', function (e) {
     }
   }
 
+  // Apply the PIN choice before encrypting (saveCfg uses state.pin).
+  var pinOn = boolVal('pinRequired');
+  state.pin = pinOn ? val('pin') : '';
   saveCfg(cfg);
+  localStorage.setItem(PIN_FLAG_KEY, pinOn ? '1' : '0');
+
   sendLockList();
 });

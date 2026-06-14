@@ -75,6 +75,31 @@ pebble install --emulator basalt                         # fresh launch re-reads
 The injected plaintext is migrated into the encrypted store (see below) on first
 launch and then scrubbed.
 
+## Security
+
+Credentials never leave the phone except to call the official SESAME API, and
+they are not stored in plaintext.
+
+- **At rest:** the config (API key + per-lock secrets) is stored only as an
+  encrypted, authenticated blob (AES-128-CTR + AES-CMAC tag) in pkjs
+  `localStorage`. The key is derived from the Pebble account token, so a raw
+  `localStorage` / backup dump yields only ciphertext.
+- **On the watch:** secrets are never sent to the watch — only the lock names.
+- **Optional PIN:** turn on *Require PIN* in settings to mix a 4-digit PIN into
+  the encryption key. You then enter the PIN on the watch to unlock the app each
+  session; the PIN is never stored. This protects the secrets even on a fully
+  compromised device, and stops someone who grabs your watch from opening doors.
+- **In transit:** the API key and device UUID are sent to
+  `https://app.candyhouse.co` over HTTPS (required by the SESAME Web API). The
+  device secret key is **never transmitted** — only an AES-CMAC signature
+  derived from it.
+
+Honest limits: without a PIN, at-rest encryption is defense-in-depth — code
+running as the app on a rooted/compromised device can recompute the key from the
+account token. Only PIN mode resists that, and only while the PIN is unknown to
+the attacker. This is inherent to any app that must use a secret on the same
+device; pkjs has no hardware-backed keystore.
+
 ## Build
 
 Requires the [Pebble SDK / `pebble` tool](https://github.com/pebble-dev/pebble-tool).
