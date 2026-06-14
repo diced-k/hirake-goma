@@ -4,11 +4,14 @@ var sesame = require('./sesame');
 
 var clay = new Clay(clayConfig);
 
+var MAX_LOCKS = 5;
+
 // Commands sent watch -> phone (must match the #defines in hirake-goma.c).
 var CMD_STATUS = 0;
 var CMD_LOCK = 1;
 var CMD_UNLOCK = 2;
 var CMD_TOGGLE = 3;
+var CMD_LIST = 4;
 
 // Lock states sent phone -> watch.
 var ST_UNKNOWN = 0;
@@ -16,25 +19,26 @@ var ST_LOCKED = 1;
 var ST_UNLOCKED = 2;
 var ST_MOVING = 3;
 
-function loadConfig() {
+function getApiKey() {
+  return localStorage.getItem('apiKey') || '';
+}
+
+// Returns the configured locks as [{ name, uuid, secret }, ...].
+function loadLocks() {
+  try {
+    return JSON.parse(localStorage.getItem('locks') || '[]');
+  } catch (e) {
+    return [];
+  }
+}
+
+// Build the per-request config object the sesame client expects.
+function cfgForLock(lock) {
   return {
-    apiKey: localStorage.getItem('apiKey') || '',
-    deviceUUID: localStorage.getItem('deviceUUID') || '',
-    secretKey: localStorage.getItem('secretKey') || ''
+    apiKey: getApiKey(),
+    deviceUUID: lock.uuid,
+    secretKey: lock.secret
   };
-}
-
-function isConfigured(cfg) {
-  return cfg.apiKey && cfg.deviceUUID && cfg.secretKey;
-}
-
-function statusFromResponse(resp) {
-  // SESAME returns CHSesame2Status: "locked" | "unlocked" | "moved" ...
-  var s = (resp && resp.CHSesame2Status) ? resp.CHSesame2Status : '';
-  if (s.indexOf('unlocked') === 0) { return ST_UNLOCKED; }
-  if (s.indexOf('locked') === 0) { return ST_LOCKED; }
-  if (s.indexOf('mov') === 0) { return ST_MOVING; }
-  return ST_UNKNOWN;
 }
 
 function sendToWatch(dict) {
@@ -47,9 +51,34 @@ function sendError(msg) {
   sendToWatch({ ErrorMsg: msg });
 }
 
-function refreshStatus(cfg) {
-  sesame.getStatus(cfg, function (resp) {
-    var dict = { Status: statusFromResponse(resp) };
+function sendLockList() {
+  var locks = loadLocks();
+  var names = locks.map(function (l, i) {
+    return l.name || ('Lock ' + (i + 1));
+  });
+  sendToWatch({
+    LockCount: locks.length,
+    LockNames: names.join('\n')
+  });
+}
+
+function statusFromResponse(resp) {
+  // SESAME returns CHSesame2Status: "locked" | "unlocked" | "moved" ...
+  var s = (resp && resp.CHSesame2Status) ? resp.CHSesame2Status : '';
+  if (s.indexOf('unlocked') === 0) { return ST_UNLOCKED; }
+  if (s.indexOf('locked') === 0) { return ST_LOCKED; }
+  if (s.indexOf('mov') === 0) { return ST_MOVING; }
+  return ST_UNKNOWN;
+}
+
+function refreshStatus(index) {
+  var locks = loadLocks();
+  var lock = locks[index];
+  if (!lock) { sendError('No such lock'); return; }
+  if (!getApiKey()) { sendError('No API key'); return; }
+
+  sesame.getStatus(cfgForLock(lock), function (resp) {
+    var dict = { Status: statusFromResponse(resp), Index: index };
     if (typeof resp.batteryPercentage === 'number') {
       dict.Battery = resp.batteryPercentage;
     }
@@ -59,15 +88,19 @@ function refreshStatus(cfg) {
   });
 }
 
-function handleCommand(cmd) {
-  var cfg = loadConfig();
-  if (!isConfigured(cfg)) {
-    sendError('Not configured');
+function handleCommand(cmd, index) {
+  if (cmd === CMD_LIST) {
+    sendLockList();
     return;
   }
 
+  var locks = loadLocks();
+  var lock = locks[index];
+  if (!lock) { sendError('No such lock'); return; }
+  if (!getApiKey()) { sendError('No API key'); return; }
+
   if (cmd === CMD_STATUS) {
-    refreshStatus(cfg);
+    refreshStatus(index);
     return;
   }
 
@@ -76,9 +109,9 @@ function handleCommand(cmd) {
   else if (cmd === CMD_UNLOCK) { sesameCmd = sesame.CMD.UNLOCK; }
   else { sesameCmd = sesame.CMD.TOGGLE; }
 
-  sesame.sendCommand(cfg, sesameCmd, function () {
+  sesame.sendCommand(cfgForLock(lock), sesameCmd, function () {
     // The command is async on the lock; poll status shortly after.
-    setTimeout(function () { refreshStatus(cfg); }, 2500);
+    setTimeout(function () { refreshStatus(index); }, 2500);
   }, function (err) {
     sendError(err);
   });
@@ -86,12 +119,14 @@ function handleCommand(cmd) {
 
 Pebble.addEventListener('ready', function () {
   console.log('hirake-goma pkjs ready');
+  sendLockList();
 });
 
 Pebble.addEventListener('appmessage', function (e) {
   var payload = e.payload || {};
   if (typeof payload.Command !== 'undefined') {
-    handleCommand(payload.Command);
+    var index = (typeof payload.Index !== 'undefined') ? payload.Index : 0;
+    handleCommand(payload.Command, index);
   }
 });
 
@@ -99,7 +134,29 @@ Pebble.addEventListener('appmessage', function (e) {
 Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) { return; }
   var dict = clay.getSettings(e.response, false);
-  if (dict.apiKey) { localStorage.setItem('apiKey', dict.apiKey.value); }
-  if (dict.deviceUUID) { localStorage.setItem('deviceUUID', dict.deviceUUID.value); }
-  if (dict.secretKey) { localStorage.setItem('secretKey', dict.secretKey.value); }
+
+  function val(key) {
+    return (dict[key] && dict[key].value != null)
+      ? String(dict[key].value).trim()
+      : '';
+  }
+
+  localStorage.setItem('apiKey', val('apiKey'));
+
+  var locks = [];
+  for (var i = 0; i < MAX_LOCKS; i++) {
+    var uuid = val('uuid' + i);
+    var secret = val('secret' + i);
+    if (uuid && secret) {
+      locks.push({
+        name: val('name' + i) || ('Lock ' + (i + 1)),
+        uuid: uuid,
+        secret: secret
+      });
+    }
+  }
+  localStorage.setItem('locks', JSON.stringify(locks));
+
+  // Push the updated list to the watch right away.
+  sendLockList();
 });

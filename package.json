@@ -26,9 +26,12 @@
     },
     "messageKeys": [
       "Command",
+      "Index",
       "Status",
       "Battery",
-      "ErrorMsg"
+      "ErrorMsg",
+      "LockNames",
+      "LockCount"
     ],
     "resources": {
       "media": []

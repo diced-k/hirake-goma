@@ -1,13 +1,51 @@
-// Clay configuration layout. These fields are stored in pkjs localStorage and
-// are NEVER sent to the watch (they are secrets / device identifiers).
-module.exports = [
+// Clay configuration layout.
+//
+// One shared SESAME Web API key, plus up to 5 lock slots (name / device UUID /
+// secret key). Empty slots (no UUID or no secret) are ignored. None of these
+// values are sent to the watch beyond the lock names; secrets stay in pkjs
+// localStorage.
+
+var MAX_LOCKS = 5;
+
+function lockSection(i) {
+  var n = i + 1;
+  return {
+    type: 'section',
+    items: [
+      {
+        type: 'heading',
+        defaultValue: 'Lock ' + n
+      },
+      {
+        type: 'input',
+        messageKey: 'name' + i,
+        label: 'Name',
+        attributes: { placeholder: 'e.g. Front Door' }
+      },
+      {
+        type: 'input',
+        messageKey: 'uuid' + i,
+        label: 'Device UUID',
+        attributes: { placeholder: 'sesame device uuid' }
+      },
+      {
+        type: 'input',
+        messageKey: 'secret' + i,
+        label: 'Secret Key (hex)',
+        attributes: { placeholder: '32 hex chars' }
+      }
+    ]
+  };
+}
+
+var config = [
   {
     type: 'heading',
     defaultValue: 'Hirake Goma'
   },
   {
     type: 'text',
-    defaultValue: 'SESAME (Candy House) credentials. Get these from the SESAME app / Web API portal.'
+    defaultValue: 'SESAME (Candy House) credentials. The API key is shared across all locks; each lock needs its own UUID and secret key. Leave a slot blank to skip it.'
   },
   {
     type: 'section',
@@ -15,25 +53,20 @@ module.exports = [
       {
         type: 'input',
         messageKey: 'apiKey',
-        label: 'API Key',
+        label: 'API Key (shared)',
         attributes: { placeholder: 'x-api-key' }
-      },
-      {
-        type: 'input',
-        messageKey: 'deviceUUID',
-        label: 'Device UUID',
-        attributes: { placeholder: 'sesame device uuid' }
-      },
-      {
-        type: 'input',
-        messageKey: 'secretKey',
-        label: 'Secret Key (hex)',
-        attributes: { placeholder: '32 hex chars' }
       }
     ]
-  },
-  {
-    type: 'submit',
-    defaultValue: 'Save'
   }
 ];
+
+for (var i = 0; i < MAX_LOCKS; i++) {
+  config.push(lockSection(i));
+}
+
+config.push({
+  type: 'submit',
+  defaultValue: 'Save'
+});
+
+module.exports = config;
