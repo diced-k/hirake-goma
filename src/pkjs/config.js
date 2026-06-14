@@ -19,7 +19,7 @@ function lockSection(i) {
       {
         type: 'input',
         messageKey: 'name' + i,
-        label: 'Name (Latin)',
+        label: 'Name',
         attributes: { placeholder: 'e.g. Front Door' }
       },
       {
@@ -45,7 +45,7 @@ var config = [
   },
   {
     type: 'text',
-    defaultValue: 'SESAME (Candy House) credentials. The API key is shared across all locks; each lock needs its own UUID and secret key. Leave a slot blank to skip it. Note: lock names are shown on the watch using its built-in font, so use Latin letters/numbers — CJK (Japanese/Chinese) characters will appear blank.'
+    defaultValue: 'SESAME (Candy House) credentials. The API key is shared across all locks; each lock needs its own UUID and secret key. Leave a slot blank to skip it. Note: lock names are shown on the watch using its built-in font, which supports Latin letters and numbers — characters from other scripts may not display.'
   },
   {
     type: 'section',
