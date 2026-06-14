@@ -69,9 +69,11 @@ def ab_padlock(name, open_lock):
     img = Image.new("RGBA", (P, P), CLEAR)
     d = ImageDraw.Draw(img)
     if open_lock:
-        d.arc((6, 1, 14, 9), start=180, end=360, fill=WHITE, width=AB_STROKE)
-        d.line([(13, 5), (13, 9)], fill=WHITE, width=AB_STROKE)     # right leg in
+        # Open: short shackle lifted above the body (clear gap), single short leg.
+        d.arc((7, 1, 15, 7), start=180, end=360, fill=WHITE, width=AB_STROKE)
+        d.line([(14, 4), (14, 7)], fill=WHITE, width=AB_STROKE)     # short right leg, doesn't reach body
     else:
+        # Closed: full shackle seated into the body, no gap.
         d.arc((5, 3, 13, 11), start=180, end=360, fill=WHITE, width=AB_STROKE)
         d.line([(5, 7), (5, 11)], fill=WHITE, width=AB_STROKE)
         d.line([(13, 7), (13, 11)], fill=WHITE, width=AB_STROKE)
