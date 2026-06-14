@@ -39,7 +39,8 @@ function lockSection(i) {
         attributes: {
           placeholder: '32 hex chars',
           maxlength: 32,
-          pattern: '[0-9a-fA-F]{32}'
+          pattern: '[0-9a-fA-F]{32}',
+          type: 'password'
         }
       }
     ]
@@ -62,7 +63,13 @@ var config = [
         type: 'input',
         messageKey: 'apiKey',
         label: 'API Key (shared)',
-        attributes: { placeholder: 'x-api-key' }
+        attributes: { placeholder: 'x-api-key', type: 'password' }
+      },
+      {
+        type: 'toggle',
+        messageKey: 'showSecrets',
+        label: 'Show API key & secrets',
+        defaultValue: false
       }
     ]
   },

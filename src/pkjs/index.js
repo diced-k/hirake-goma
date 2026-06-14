@@ -84,6 +84,20 @@ function customClay() {
     var pinToggle = item('pinRequired');
     if (pinToggle) { pinToggle.on('change', refreshPin); }
     refreshPin();
+
+    // Mask the API key and secrets (type=password) unless "Show" is toggled.
+    function setType(it, type) {
+      if (it) { it.$manipulatorTarget.set('@type', type); }
+    }
+    function applySecretVisibility() {
+      var toggle = item('showSecrets');
+      var type = (toggle && toggle.get()) ? 'text' : 'password';
+      setType(item('apiKey'), type);
+      for (var s = 0; s < MAX_LOCKS; s++) { setType(item('secret' + s), type); }
+    }
+    var showToggle = item('showSecrets');
+    if (showToggle) { showToggle.on('change', applySecretVisibility); }
+    applySecretVisibility();
   });
 }
 
