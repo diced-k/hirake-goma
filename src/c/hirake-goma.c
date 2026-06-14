@@ -15,6 +15,7 @@
 #define ST_LOCKED   1
 #define ST_UNLOCKED 2
 #define ST_MOVING   3
+#define ST_PENDING  4  // watch-only: status requested, not received yet
 
 // --- Lock list (shared) ---------------------------------------------------
 
@@ -247,6 +248,7 @@ static const char *status_word(int status) {
     case ST_LOCKED:   return "Locked";
     case ST_UNLOCKED: return "Unlocked";
     case ST_MOVING:   return "...";
+    case ST_PENDING:  return "Checking...";
     default:          return "";
   }
 }
@@ -554,6 +556,10 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
 
     // Names arrive newline-separated; split into the fixed array.
     parse_lock_names(names_t ? names_t->value->cstring : NULL, count);
+    // Show "Checking..." for locks whose status hasn't arrived yet.
+    for (int i = 0; i < count; i++) {
+      if (s_lock_status[i] == ST_UNKNOWN) { s_lock_status[i] = ST_PENDING; }
+    }
     if (s_menu_layer) {
       menu_layer_reload_data(s_menu_layer);
     }
