@@ -53,6 +53,49 @@ def make(name, open_lock):
     print("wrote", os.path.relpath(path, os.path.join(OUT, "..", "..")))
 
 
+# --- Small action-bar icons (white on transparent, ~24px) -----------------
+
+ABW, ABH = 24, 28
+AB_STROKE = 3
+
+
+def ab_padlock(name, open_lock):
+    img = Image.new("RGBA", (ABW, ABH), CLEAR)
+    d = ImageDraw.Draw(img)
+    if open_lock:
+        d.arc((4, 2, 16, 14), start=180, end=360, fill=WHITE, width=AB_STROKE)
+        d.line([(15, 8), (15, 13)], fill=WHITE, width=AB_STROKE)   # right leg in
+    else:
+        d.arc((6, 4, 18, 16), start=180, end=360, fill=WHITE, width=AB_STROKE)
+        d.line([(7, 10), (7, 15)], fill=WHITE, width=AB_STROKE)
+        d.line([(17, 10), (17, 15)], fill=WHITE, width=AB_STROKE)
+    d.rounded_rectangle([(4, 13), (20, 26)], radius=3, fill=WHITE)
+    d.ellipse([(10, 17), (14, 21)], fill=CLEAR)
+    d.rectangle([(11, 20), (13, 24)], fill=CLEAR)
+    save(img, name)
+
+
+def ab_refresh(name):
+    img = Image.new("RGBA", (ABW, ABH), CLEAR)
+    d = ImageDraw.Draw(img)
+    cy = ABH // 2
+    # near-full circle with a gap, plus an arrowhead at the gap.
+    d.arc((4, cy - 9, 20, cy + 7), start=300, end=210, fill=WHITE, width=AB_STROKE)
+    # arrowhead at the top-right opening, pointing clockwise.
+    d.polygon([(18, cy - 9), (24, cy - 8), (19, cy - 3)], fill=WHITE)
+    save(img, name)
+
+
+def save(img, name):
+    os.makedirs(OUT, exist_ok=True)
+    path = os.path.join(OUT, name)
+    img.save(path)
+    print("wrote", os.path.relpath(path, os.path.join(OUT, "..", "..")))
+
+
 if __name__ == "__main__":
     make("lock_closed.png", open_lock=False)
     make("lock_open.png", open_lock=True)
+    ab_padlock("ab_lock.png", open_lock=False)
+    ab_padlock("ab_unlock.png", open_lock=True)
+    ab_refresh("ab_refresh.png")

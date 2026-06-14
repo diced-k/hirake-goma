@@ -49,8 +49,12 @@ static TextLayer *s_status_layer;
 static TextLayer *s_battery_layer;
 static BitmapLayer *s_icon_layer;
 static Layer *s_battery_bar_layer;
+static ActionBarLayer *s_action_bar;
 static GBitmap *s_icon_closed;
 static GBitmap *s_icon_open;
+static GBitmap *s_ab_lock;
+static GBitmap *s_ab_unlock;
+static GBitmap *s_ab_refresh;
 static char s_battery_text[16];
 static int s_battery_pct = -1;
 
@@ -125,42 +129,36 @@ static void control_set_status(int status) {
   }
 }
 
-static void select_click_handler(ClickRecognizerRef recognizer, void *context) {
-  text_layer_set_text(s_status_layer, "...");
-  send_command(CMD_TOGGLE, s_selected_index);
-}
-
-static void select_long_click_handler(ClickRecognizerRef recognizer, void *context) {
-  text_layer_set_text(s_status_layer, "...");
-  send_command(CMD_STATUS, s_selected_index);
-}
-
 static void up_click_handler(ClickRecognizerRef recognizer, void *context) {
-  text_layer_set_text(s_status_layer, "...");
-  send_command(CMD_LOCK, s_selected_index);
-}
-
-static void down_click_handler(ClickRecognizerRef recognizer, void *context) {
   text_layer_set_text(s_status_layer, "...");
   send_command(CMD_UNLOCK, s_selected_index);
 }
 
+static void select_click_handler(ClickRecognizerRef recognizer, void *context) {
+  text_layer_set_text(s_status_layer, "...");
+  send_command(CMD_STATUS, s_selected_index); // refresh
+}
+
+static void down_click_handler(ClickRecognizerRef recognizer, void *context) {
+  text_layer_set_text(s_status_layer, "...");
+  send_command(CMD_LOCK, s_selected_index);
+}
+
 static void control_click_config_provider(void *context) {
-  window_single_click_subscribe(BUTTON_ID_SELECT, select_click_handler);
-  window_long_click_subscribe(BUTTON_ID_SELECT, 0, select_long_click_handler, NULL);
   window_single_click_subscribe(BUTTON_ID_UP, up_click_handler);
+  window_single_click_subscribe(BUTTON_ID_SELECT, select_click_handler);
   window_single_click_subscribe(BUTTON_ID_DOWN, down_click_handler);
 }
 
 static void control_window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
-  int w = bounds.size.w;
+  int w = bounds.size.w - ACTION_BAR_WIDTH; // content area left of the action bar
   int h = bounds.size.h;
 
   window_set_background_color(window, status_bg_color(ST_UNKNOWN));
 
-  s_title_layer = text_layer_create(GRect(0, 6, w, 24));
+  s_title_layer = text_layer_create(GRect(0, 4, w, 24));
   text_layer_set_font(s_title_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
   text_layer_set_text_alignment(s_title_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_title_layer, GColorClear);
@@ -171,14 +169,14 @@ static void control_window_load(Window *window) {
 
   s_icon_closed = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LOCK_CLOSED);
   s_icon_open = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LOCK_OPEN);
-  GRect icon_frame = GRect((w - 56) / 2, (h / 2) - 62, 56, 62);
+  GRect icon_frame = GRect((w - 56) / 2, 32, 56, 62);
   s_icon_layer = bitmap_layer_create(icon_frame);
   bitmap_layer_set_compositing_mode(s_icon_layer, GCompOpSet);
   bitmap_layer_set_background_color(s_icon_layer, GColorClear);
   bitmap_layer_set_bitmap(s_icon_layer, s_icon_closed);
   layer_add_child(root, bitmap_layer_get_layer(s_icon_layer));
 
-  s_status_layer = text_layer_create(GRect(0, (h / 2) + 4, w, 32));
+  s_status_layer = text_layer_create(GRect(0, 96, w, 30));
   text_layer_set_font(s_status_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
   text_layer_set_text_alignment(s_status_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_status_layer, GColorClear);
@@ -186,17 +184,29 @@ static void control_window_load(Window *window) {
   text_layer_set_text(s_status_layer, "...");
   layer_add_child(root, text_layer_get_layer(s_status_layer));
 
-  s_battery_bar_layer = layer_create(GRect(0, h - 42, w, 14));
+  s_battery_bar_layer = layer_create(GRect(0, h - 40, w, 12));
   layer_set_update_proc(s_battery_bar_layer, battery_bar_update);
   layer_add_child(root, s_battery_bar_layer);
 
-  s_battery_layer = text_layer_create(GRect(0, h - 28, w, 18));
+  s_battery_layer = text_layer_create(GRect(0, h - 26, w, 18));
   text_layer_set_font(s_battery_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
   text_layer_set_text_alignment(s_battery_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_battery_layer, GColorClear);
   text_layer_set_text_color(s_battery_layer, GColorWhite);
   text_layer_set_text(s_battery_layer, "");
   layer_add_child(root, text_layer_get_layer(s_battery_layer));
+
+  // Action bar: Up=Unlock, Select=Refresh, Down=Lock.
+  s_ab_lock = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_AB_LOCK);
+  s_ab_unlock = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_AB_UNLOCK);
+  s_ab_refresh = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_AB_REFRESH);
+  s_action_bar = action_bar_layer_create();
+  action_bar_layer_set_background_color(s_action_bar, GColorBlack);
+  action_bar_layer_set_icon(s_action_bar, BUTTON_ID_UP, s_ab_unlock);
+  action_bar_layer_set_icon(s_action_bar, BUTTON_ID_SELECT, s_ab_refresh);
+  action_bar_layer_set_icon(s_action_bar, BUTTON_ID_DOWN, s_ab_lock);
+  action_bar_layer_set_click_config_provider(s_action_bar, control_click_config_provider);
+  action_bar_layer_add_to_window(s_action_bar, window);
 }
 
 static void control_window_appear(Window *window) {
@@ -210,15 +220,23 @@ static void control_window_unload(Window *window) {
   text_layer_destroy(s_battery_layer);
   layer_destroy(s_battery_bar_layer);
   bitmap_layer_destroy(s_icon_layer);
+  action_bar_layer_destroy(s_action_bar);
   gbitmap_destroy(s_icon_closed);
   gbitmap_destroy(s_icon_open);
+  gbitmap_destroy(s_ab_lock);
+  gbitmap_destroy(s_ab_unlock);
+  gbitmap_destroy(s_ab_refresh);
   s_title_layer = NULL;
   s_status_layer = NULL;
   s_battery_layer = NULL;
   s_battery_bar_layer = NULL;
   s_icon_layer = NULL;
+  s_action_bar = NULL;
   s_icon_closed = NULL;
   s_icon_open = NULL;
+  s_ab_lock = NULL;
+  s_ab_unlock = NULL;
+  s_ab_refresh = NULL;
   s_battery_pct = -1;
   window_destroy(s_control_window);
   s_control_window = NULL;
@@ -227,7 +245,7 @@ static void control_window_unload(Window *window) {
 static void push_control_window(int index) {
   s_selected_index = index;
   s_control_window = window_create();
-  window_set_click_config_provider(s_control_window, control_click_config_provider);
+  // Clicks are handled by the action bar (set up in control_window_load).
   window_set_window_handlers(s_control_window, (WindowHandlers){
                                                   .load = control_window_load,
                                                   .appear = control_window_appear,

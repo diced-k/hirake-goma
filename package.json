@@ -49,6 +49,21 @@
           "type": "bitmap",
           "name": "IMAGE_LOCK_OPEN",
           "file": "images/lock_open.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_AB_LOCK",
+          "file": "images/ab_lock.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_AB_UNLOCK",
+          "file": "images/ab_unlock.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_AB_REFRESH",
+          "file": "images/ab_refresh.png"
         }
       ]
     },
