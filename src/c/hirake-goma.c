@@ -44,8 +44,12 @@ static Window *s_control_window;
 static TextLayer *s_title_layer;
 static TextLayer *s_status_layer;
 static TextLayer *s_battery_layer;
-static TextLayer *s_hint_layer;
+static BitmapLayer *s_icon_layer;
+static Layer *s_battery_bar_layer;
+static GBitmap *s_icon_closed;
+static GBitmap *s_icon_open;
 static char s_battery_text[16];
+static int s_battery_pct = -1;
 
 static void send_command(uint8_t cmd, uint8_t index) {
   DictionaryIterator *iter;
@@ -69,13 +73,52 @@ static void request_lock_list(void) {
 
 // --- Control window UI ----------------------------------------------------
 
-static void control_set_status(int status) {
-  if (!s_status_layer) { return; }
+static GColor status_bg_color(int status) {
+#if defined(PBL_COLOR)
   switch (status) {
-    case ST_LOCKED:   text_layer_set_text(s_status_layer, "LOCKED"); break;
-    case ST_UNLOCKED: text_layer_set_text(s_status_layer, "UNLOCKED"); break;
-    case ST_MOVING:   text_layer_set_text(s_status_layer, "..."); break;
-    default:          text_layer_set_text(s_status_layer, "?"); break;
+    case ST_LOCKED:   return GColorJaegerGreen;
+    case ST_UNLOCKED: return GColorChromeYellow;
+    case ST_MOVING:   return GColorDarkGray;
+    default:          return GColorDarkGray;
+  }
+#else
+  return GColorBlack;
+#endif
+}
+
+static void battery_bar_update(Layer *layer, GContext *ctx) {
+  if (s_battery_pct < 0) { return; }
+  GRect b = layer_get_bounds(layer);
+  int bw = 64;
+  if (bw > b.size.w - 8) { bw = b.size.w - 8; }
+  int bh = 10;
+  int x = (b.size.w - bw) / 2;
+  int y = (b.size.h - bh) / 2;
+  GRect outline = GRect(x, y, bw, bh);
+  graphics_context_set_stroke_color(ctx, GColorWhite);
+  graphics_draw_round_rect(ctx, outline, 2);
+  int inner = (bw - 4) * s_battery_pct / 100;
+  graphics_context_set_fill_color(ctx, GColorWhite);
+  graphics_fill_rect(ctx, GRect(x + 2, y + 2, inner, bh - 4), 0, GCornerNone);
+}
+
+// Update the status word, icon, and background colour for a lock state.
+static void control_set_status(int status) {
+  if (s_control_window) {
+    window_set_background_color(s_control_window, status_bg_color(status));
+  }
+  if (s_status_layer) {
+    switch (status) {
+      case ST_LOCKED:   text_layer_set_text(s_status_layer, "LOCKED"); break;
+      case ST_UNLOCKED: text_layer_set_text(s_status_layer, "UNLOCKED"); break;
+      case ST_MOVING:   text_layer_set_text(s_status_layer, "..."); break;
+      default:          text_layer_set_text(s_status_layer, "?"); break;
+    }
+  }
+  if (s_icon_layer) {
+    bitmap_layer_set_bitmap(s_icon_layer,
+                            (status == ST_UNLOCKED) ? s_icon_open : s_icon_closed);
+    layer_set_hidden(bitmap_layer_get_layer(s_icon_layer), status == ST_MOVING);
   }
 }
 
@@ -109,37 +152,48 @@ static void control_click_config_provider(void *context) {
 static void control_window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
+  int w = bounds.size.w;
+  int h = bounds.size.h;
 
-  s_title_layer = text_layer_create(GRect(0, 6, bounds.size.w, 24));
+  window_set_background_color(window, status_bg_color(ST_UNKNOWN));
+
+  s_title_layer = text_layer_create(GRect(0, 6, w, 24));
   text_layer_set_font(s_title_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
   text_layer_set_text_alignment(s_title_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_title_layer, GColorClear);
+  text_layer_set_text_color(s_title_layer, GColorWhite);
   text_layer_set_text(s_title_layer,
       (s_selected_index < s_lock_count) ? s_lock_names[s_selected_index] : "");
   layer_add_child(root, text_layer_get_layer(s_title_layer));
 
-  s_status_layer = text_layer_create(
-      GRect(0, (bounds.size.h / 2) - 28, bounds.size.w, 44));
-  text_layer_set_font(s_status_layer, fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD));
+  s_icon_closed = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LOCK_CLOSED);
+  s_icon_open = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LOCK_OPEN);
+  GRect icon_frame = GRect((w - 56) / 2, (h / 2) - 62, 56, 62);
+  s_icon_layer = bitmap_layer_create(icon_frame);
+  bitmap_layer_set_compositing_mode(s_icon_layer, GCompOpSet);
+  bitmap_layer_set_background_color(s_icon_layer, GColorClear);
+  bitmap_layer_set_bitmap(s_icon_layer, s_icon_closed);
+  layer_add_child(root, bitmap_layer_get_layer(s_icon_layer));
+
+  s_status_layer = text_layer_create(GRect(0, (h / 2) + 4, w, 32));
+  text_layer_set_font(s_status_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
   text_layer_set_text_alignment(s_status_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_status_layer, GColorClear);
+  text_layer_set_text_color(s_status_layer, GColorWhite);
   text_layer_set_text(s_status_layer, "...");
   layer_add_child(root, text_layer_get_layer(s_status_layer));
 
-  s_battery_layer = text_layer_create(
-      GRect(0, (bounds.size.h / 2) + 18, bounds.size.w, 24));
-  text_layer_set_font(s_battery_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18));
+  s_battery_bar_layer = layer_create(GRect(0, h - 42, w, 14));
+  layer_set_update_proc(s_battery_bar_layer, battery_bar_update);
+  layer_add_child(root, s_battery_bar_layer);
+
+  s_battery_layer = text_layer_create(GRect(0, h - 28, w, 18));
+  text_layer_set_font(s_battery_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
   text_layer_set_text_alignment(s_battery_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_battery_layer, GColorClear);
+  text_layer_set_text_color(s_battery_layer, GColorWhite);
   text_layer_set_text(s_battery_layer, "");
   layer_add_child(root, text_layer_get_layer(s_battery_layer));
-
-  s_hint_layer = text_layer_create(GRect(0, bounds.size.h - 24, bounds.size.w, 22));
-  text_layer_set_font(s_hint_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
-  text_layer_set_text_alignment(s_hint_layer, GTextAlignmentCenter);
-  text_layer_set_background_color(s_hint_layer, GColorClear);
-  text_layer_set_text(s_hint_layer, "U:Lock  Sel:Toggle  D:Unlock");
-  layer_add_child(root, text_layer_get_layer(s_hint_layer));
 }
 
 static void control_window_appear(Window *window) {
@@ -151,11 +205,18 @@ static void control_window_unload(Window *window) {
   text_layer_destroy(s_title_layer);
   text_layer_destroy(s_status_layer);
   text_layer_destroy(s_battery_layer);
-  text_layer_destroy(s_hint_layer);
+  layer_destroy(s_battery_bar_layer);
+  bitmap_layer_destroy(s_icon_layer);
+  gbitmap_destroy(s_icon_closed);
+  gbitmap_destroy(s_icon_open);
   s_title_layer = NULL;
   s_status_layer = NULL;
   s_battery_layer = NULL;
-  s_hint_layer = NULL;
+  s_battery_bar_layer = NULL;
+  s_icon_layer = NULL;
+  s_icon_closed = NULL;
+  s_icon_open = NULL;
+  s_battery_pct = -1;
   window_destroy(s_control_window);
   s_control_window = NULL;
 }
@@ -427,10 +488,14 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
 
   // Status / error updates apply to the control window if it is open.
   if (error_t) {
-    if (s_status_layer) {
-      text_layer_set_text(s_status_layer, "ERROR");
-      text_layer_set_text(s_battery_layer, error_t->value->cstring);
+    if (s_control_window) {
+      window_set_background_color(s_control_window,
+                                 PBL_IF_COLOR_ELSE(GColorRed, GColorBlack));
     }
+    if (s_status_layer) { text_layer_set_text(s_status_layer, "ERROR"); }
+    if (s_battery_layer) { text_layer_set_text(s_battery_layer, error_t->value->cstring); }
+    s_battery_pct = -1;
+    if (s_battery_bar_layer) { layer_mark_dirty(s_battery_bar_layer); }
     vibes_short_pulse();
     return;
   }
@@ -439,11 +504,10 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     vibes_short_pulse();
   }
   if (battery_t) {
-    snprintf(s_battery_text, sizeof(s_battery_text), "Battery %d%%",
-             (int)battery_t->value->int32);
-    if (s_battery_layer) {
-      text_layer_set_text(s_battery_layer, s_battery_text);
-    }
+    s_battery_pct = (int)battery_t->value->int32;
+    snprintf(s_battery_text, sizeof(s_battery_text), "%d%%", s_battery_pct);
+    if (s_battery_layer) { text_layer_set_text(s_battery_layer, s_battery_text); }
+    if (s_battery_bar_layer) { layer_mark_dirty(s_battery_bar_layer); }
   }
 }
 

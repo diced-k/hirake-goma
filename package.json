@@ -37,7 +37,18 @@
       "PinResult"
     ],
     "resources": {
-      "media": []
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LOCK_CLOSED",
+          "file": "images/lock_closed.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "IMAGE_LOCK_OPEN",
+          "file": "images/lock_open.png"
+        }
+      ]
     },
     "capabilities": [
       "configurable"
