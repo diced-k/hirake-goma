@@ -26,13 +26,21 @@ function lockSection(i) {
         type: 'input',
         messageKey: 'uuid' + i,
         label: 'Device UUID',
-        attributes: { placeholder: 'sesame device uuid' }
+        attributes: {
+          placeholder: 'sesame device uuid',
+          maxlength: 36,
+          pattern: '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+        }
       },
       {
         type: 'input',
         messageKey: 'secret' + i,
         label: 'Secret Key (hex)',
-        attributes: { placeholder: '32 hex chars' }
+        attributes: {
+          placeholder: '32 hex chars',
+          maxlength: 32,
+          pattern: '[0-9a-fA-F]{32}'
+        }
       }
     ]
   };
