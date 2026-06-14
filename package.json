@@ -32,6 +32,8 @@
       "ErrorMsg",
       "LockNames",
       "LockCount",
+      "LockStatuses",
+      "LockBatteries",
       "PinRequired",
       "Pin",
       "PinResult"

@@ -20,6 +20,8 @@
 
 static char s_lock_names[MAX_LOCKS][NAME_LEN];
 static int s_lock_count = 0;
+static int s_lock_status[MAX_LOCKS];   // ST_* per lock (0 = ST_UNKNOWN)
+static int s_lock_battery[MAX_LOCKS];  // 0-100, or -1 if unknown
 
 // --- Menu window ----------------------------------------------------------
 
@@ -240,13 +242,31 @@ static uint16_t menu_get_num_rows(MenuLayer *menu_layer, uint16_t section_index,
   return (s_lock_count > 0) ? s_lock_count : 1;
 }
 
+static const char *status_word(int status) {
+  switch (status) {
+    case ST_LOCKED:   return "Locked";
+    case ST_UNLOCKED: return "Unlocked";
+    case ST_MOVING:   return "...";
+    default:          return "";
+  }
+}
+
 static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
                           MenuIndex *cell_index, void *data) {
   if (s_lock_count == 0) {
     menu_cell_basic_draw(ctx, cell_layer, "No locks", "Open Settings", NULL);
     return;
   }
-  menu_cell_basic_draw(ctx, cell_layer, s_lock_names[cell_index->row], NULL, NULL);
+  int row = cell_index->row;
+  static char subtitle[28];
+  const char *word = status_word(s_lock_status[row]);
+  if (s_lock_battery[row] >= 0 && s_lock_battery[row] <= 100) {
+    snprintf(subtitle, sizeof(subtitle), "%s%s%d%%",
+             word, word[0] ? "  " : "", s_lock_battery[row]);
+  } else {
+    snprintf(subtitle, sizeof(subtitle), "%s", word);
+  }
+  menu_cell_basic_draw(ctx, cell_layer, s_lock_names[row], subtitle, NULL);
 }
 
 static void menu_select(MenuLayer *menu_layer, MenuIndex *cell_index, void *data) {
@@ -455,8 +475,11 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   Tuple *pin_res_t = dict_find(iterator, MESSAGE_KEY_PinResult);
   Tuple *count_t = dict_find(iterator, MESSAGE_KEY_LockCount);
   Tuple *names_t = dict_find(iterator, MESSAGE_KEY_LockNames);
+  Tuple *statuses_t = dict_find(iterator, MESSAGE_KEY_LockStatuses);
+  Tuple *batteries_t = dict_find(iterator, MESSAGE_KEY_LockBatteries);
   Tuple *status_t = dict_find(iterator, MESSAGE_KEY_Status);
   Tuple *battery_t = dict_find(iterator, MESSAGE_KEY_Battery);
+  Tuple *index_t = dict_find(iterator, MESSAGE_KEY_Index);
   Tuple *error_t = dict_find(iterator, MESSAGE_KEY_ErrorMsg);
 
   // PIN handshake.
@@ -486,6 +509,22 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     }
   }
 
+  // Per-lock statuses for the list (byte arrays, one entry per lock).
+  if (statuses_t) {
+    int n = statuses_t->length;
+    if (n > MAX_LOCKS) { n = MAX_LOCKS; }
+    for (int i = 0; i < n; i++) {
+      s_lock_status[i] = statuses_t->value->data[i];
+      if (batteries_t && i < (int)batteries_t->length) {
+        int b = batteries_t->value->data[i];
+        s_lock_battery[i] = (b > 100) ? -1 : b; // 255 sentinel = unknown
+      }
+    }
+    if (s_menu_layer) {
+      menu_layer_reload_data(s_menu_layer);
+    }
+  }
+
   // Status / error updates apply to the control window if it is open.
   if (error_t) {
     if (s_control_window) {
@@ -499,8 +538,11 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     vibes_short_pulse();
     return;
   }
+  int idx = index_t ? (int)index_t->value->int32 : -1;
   if (status_t) {
-    control_set_status((int)status_t->value->int32);
+    int st = (int)status_t->value->int32;
+    control_set_status(st);
+    if (idx >= 0 && idx < MAX_LOCKS) { s_lock_status[idx] = st; }
     vibes_short_pulse();
   }
   if (battery_t) {
@@ -508,6 +550,10 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     snprintf(s_battery_text, sizeof(s_battery_text), "%d%%", s_battery_pct);
     if (s_battery_layer) { text_layer_set_text(s_battery_layer, s_battery_text); }
     if (s_battery_bar_layer) { layer_mark_dirty(s_battery_bar_layer); }
+    if (idx >= 0 && idx < MAX_LOCKS) { s_lock_battery[idx] = s_battery_pct; }
+  }
+  if ((status_t || battery_t) && s_menu_layer) {
+    menu_layer_reload_data(s_menu_layer);
   }
 }
 
@@ -527,6 +573,11 @@ static void outbox_failed_callback(DictionaryIterator *iterator,
 // --- App lifecycle --------------------------------------------------------
 
 static void init(void) {
+  for (int i = 0; i < MAX_LOCKS; i++) {
+    s_lock_status[i] = ST_UNKNOWN;
+    s_lock_battery[i] = -1;
+  }
+
   s_menu_window = window_create();
   window_set_window_handlers(s_menu_window, (WindowHandlers){
                                                .load = menu_window_load,

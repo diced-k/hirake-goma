@@ -204,6 +204,34 @@ function statusFromResponse(resp) {
   return ST_UNKNOWN;
 }
 
+// Fetch every lock's status in parallel and push them to the watch as one
+// message, so the lock list can show each lock's state.
+function refreshAllStatuses() {
+  var locks = loadLocks();
+  if (!locks.length || !getApiKey()) { return; }
+
+  var statuses = [];
+  var batteries = [];
+  var remaining = locks.length;
+  locks.forEach(function (lock, i) {
+    statuses[i] = ST_UNKNOWN;
+    batteries[i] = 255; // 255 = unknown
+    sesame.getStatus(cfgForLock(lock), function (resp) {
+      statuses[i] = statusFromResponse(resp);
+      if (typeof resp.batteryPercentage === 'number') {
+        batteries[i] = Math.max(0, Math.min(100, resp.batteryPercentage));
+      }
+      if (--remaining === 0) {
+        sendToWatch({ LockStatuses: statuses, LockBatteries: batteries });
+      }
+    }, function () {
+      if (--remaining === 0) {
+        sendToWatch({ LockStatuses: statuses, LockBatteries: batteries });
+      }
+    });
+  });
+}
+
 function refreshStatus(index) {
   var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
@@ -224,7 +252,7 @@ function handleCommand(cmd, index) {
   // While locked, prompt for the PIN instead of acting.
   if (isLocked()) { sendToWatch({ PinRequired: 1 }); return; }
 
-  if (cmd === CMD_LIST) { sendLockList(); return; }
+  if (cmd === CMD_LIST) { sendLockList(); refreshAllStatuses(); return; }
 
   var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
@@ -250,7 +278,12 @@ Pebble.addEventListener('ready', function () {
   getAccountToken();
   console.log('hirake-goma pkjs ready');
   loadCfg();       // triggers migration if needed
-  if (isLocked()) { sendToWatch({ PinRequired: 1 }); } else { sendLockList(); }
+  if (isLocked()) {
+    sendToWatch({ PinRequired: 1 });
+  } else {
+    sendLockList();
+    refreshAllStatuses();
+  }
 });
 
 Pebble.addEventListener('appmessage', function (e) {
@@ -260,6 +293,7 @@ Pebble.addEventListener('appmessage', function (e) {
     if (tryUnlock(payload.Pin)) {
       sendToWatch({ PinResult: 1 });
       sendLockList();
+      refreshAllStatuses();
     } else {
       sendToWatch({ PinResult: 0 });
     }
