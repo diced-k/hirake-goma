@@ -1,0 +1,15 @@
+{
+  "apiKey": "your-sesame-web-api-key",
+  "locks": [
+    {
+      "name": "Front Door",
+      "uuid": "00000000-0000-0000-0000-000000000000",
+      "secret": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "name": "Office",
+      "uuid": "11111111-1111-1111-1111-111111111111",
+      "secret": "fedcba9876543210fedcba9876543210"
+    }
+  ]
+}

@@ -46,6 +46,32 @@ the watch (only the lock names are).
 > display. Names are stored as UTF-8 and truncated on a character boundary, so
 > they never render as garbage even when some glyphs are unavailable.
 
+## Testing on the emulator
+
+You can exercise the whole flow (including real SESAME API calls — pkjs runs on
+your machine with real network access) in the emulator.
+
+The normal way is the settings page:
+
+```sh
+pebble install --emulator basalt
+pebble emu-app-config        # enter credentials in the browser, Save
+pebble logs --emulator basalt
+```
+
+If the browser blocks the Save with a *"local network"* error (Chrome's
+Local/Private Network Access protection), either allow it via the address-bar
+prompt, open the config URL in Safari/Firefox, or bypass the browser entirely by
+injecting credentials directly:
+
+```sh
+cp emu-config.local.example.json emu-config.local.json   # then edit with real values
+python3 tools/set-emu-config.py                          # writes to pkjs localStorage
+pebble install --emulator basalt                         # reload so pkjs re-reads it
+```
+
+`emu-config.local.json` holds your real API key / secrets and is gitignored.
+
 ## Build
 
 Requires the [Pebble SDK / `pebble` tool](https://github.com/pebble-dev/pebble-tool).
