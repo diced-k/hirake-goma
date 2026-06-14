@@ -139,3 +139,29 @@ tools/
   set-emu-config.py   # inject credentials into the emulator (dev only)
   decode-sesame-qr.py # extract a device secret key from a share-key QR (local)
 ```
+
+## Publishing to the Rebble App Store
+
+Submit at [dev-portal.rebble.io](https://dev-portal.rebble.io/) (or
+rebble.io/submit). Build the `.pbw` with `pebble build`, then paste the
+following into the form. Icons and screenshots are in `store-assets/`.
+
+- **Publisher:** Mowken Apps
+- **Title:** Hirake Goma
+- **Category:** Tools & Utilities
+- **Tagline:** Control your SESAME smart lock from your wrist.
+- **Description:**
+
+  > Lock, unlock, and check your SESAME (Candy House) smart lock straight from
+  > your Pebble. Pick a lock from the menu, then use the action bar buttons —
+  > Up to unlock, Down to lock, and the middle button to refresh status and
+  > battery. The list shows each lock's state and battery at a glance. Supports
+  > multiple locks.
+  >
+  > Your SESAME API key and device secret keys are stored encrypted on your
+  > phone, never in plaintext and never sent to the watch. An optional PIN
+  > (entered on the watch) can lock the app so a lost watch can't open your door.
+  > Requires a SESAME Web API key (free from the Candy House dashboard).
+
+- **Source code URL:** `https://github.com/diced-k/hirake-goma`
+- **Support email / website:** *(your contact)*
