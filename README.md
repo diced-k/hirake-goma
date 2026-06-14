@@ -39,7 +39,12 @@ SESAME credentials:
 - **Secret Key** — the device secret key (hex)
 
 These are stored only in the phone-side JS (`localStorage`) and are never sent to
-the watch.
+the watch (only the lock names are).
+
+> **Lock names:** the watch renders names with its built-in system font, which
+> only covers Latin letters and numbers. Use Latin characters — CJK
+> (Japanese/Chinese/Korean) names will show as blanks. Names are truncated on a
+> UTF-8 character boundary so they never render as garbage.
 
 ## Build
 

@@ -208,6 +208,44 @@ static void menu_window_unload(Window *window) {
 
 // --- AppMessage -----------------------------------------------------------
 
+// Byte length of the UTF-8 character that starts with `c`. Lone continuation
+// bytes / invalid leads count as 1 so parsing always makes progress.
+static int utf8_char_len(unsigned char c) {
+  if (c < 0x80) { return 1; }
+  if ((c & 0xE0) == 0xC0) { return 2; }
+  if ((c & 0xF0) == 0xE0) { return 3; }
+  if ((c & 0xF8) == 0xF0) { return 4; }
+  return 1;
+}
+
+// Parse newline-separated names into the fixed array. Names are copied a whole
+// UTF-8 character at a time so a length cap never leaves a half-written
+// multibyte sequence (which would render as garbage).
+static void parse_lock_names(const char *names, int count) {
+  for (int i = 0; i < MAX_LOCKS; i++) { s_lock_names[i][0] = '\0'; }
+  if (!names) { return; }
+
+  const char *p = names;
+  int row = 0;
+  int col = 0;
+  while (*p && row < count) {
+    if (*p == '\n') {
+      s_lock_names[row][col] = '\0';
+      row++;
+      col = 0;
+      p++;
+      continue;
+    }
+    int clen = utf8_char_len((unsigned char)*p);
+    bool fits = (col + clen <= NAME_LEN - 1);
+    for (int k = 0; k < clen && *p && *p != '\n'; k++) {
+      if (fits) { s_lock_names[row][col++] = *p; }
+      p++;
+    }
+  }
+  if (row < MAX_LOCKS) { s_lock_names[row][col] = '\0'; }
+}
+
 static void inbox_received_callback(DictionaryIterator *iterator, void *context) {
   Tuple *count_t = dict_find(iterator, MESSAGE_KEY_LockCount);
   Tuple *names_t = dict_find(iterator, MESSAGE_KEY_LockNames);
@@ -222,23 +260,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     s_lock_count = count;
 
     // Names arrive newline-separated; split into the fixed array.
-    for (int i = 0; i < MAX_LOCKS; i++) { s_lock_names[i][0] = '\0'; }
-    if (names_t) {
-      char *p = names_t->value->cstring;
-      int row = 0;
-      int col = 0;
-      while (*p && row < count) {
-        if (*p == '\n') {
-          s_lock_names[row][col] = '\0';
-          row++;
-          col = 0;
-        } else if (col < NAME_LEN - 1) {
-          s_lock_names[row][col++] = *p;
-        }
-        p++;
-      }
-      if (row < MAX_LOCKS) { s_lock_names[row][col] = '\0'; }
-    }
+    parse_lock_names(names_t ? names_t->value->cstring : NULL, count);
     if (s_menu_layer) {
       menu_layer_reload_data(s_menu_layer);
     }
