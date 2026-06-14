@@ -298,8 +298,13 @@ Pebble.addEventListener('showConfiguration', function () {
 Pebble.addEventListener('webviewclosed', function (e) {
   if (!e || !e.response) { return; }
 
+  // e.response is URL-encoded on some platforms (e.g. the emulator) and plain
+  // JSON on others; decode unless it already looks like JSON (matches Clay).
+  var resp = e.response;
+  resp = resp.match(/^\{/) ? resp : decodeURIComponent(resp);
+
   var raw;
-  try { raw = JSON.parse(e.response); } catch (err) { return; }
+  try { raw = JSON.parse(resp); } catch (err) { return; }
 
   function val(key) {
     var v = raw[key];
