@@ -264,6 +264,20 @@ static GColor menu_status_color(int status, bool highlighted) {
   return highlighted ? GColorWhite : GColorBlack;
 }
 
+// A small battery glyph (outline + level fill + nub), vertically centered in
+// `area`, so the percentage reads clearly as battery and not lock state.
+static void draw_mini_battery(GContext *ctx, GRect area, int pct, GColor color) {
+  int bw = 13, bh = 8;
+  int x = area.origin.x;
+  int y = area.origin.y + (area.size.h - bh) / 2;
+  graphics_context_set_stroke_color(ctx, color);
+  graphics_draw_rect(ctx, GRect(x, y, bw, bh));
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_rect(ctx, GRect(x + bw, y + 2, 2, bh - 4), 0, GCornerNone); // nub
+  int fill = (bw - 2) * pct / 100;
+  graphics_fill_rect(ctx, GRect(x + 1, y + 1, fill, bh - 2), 0, GCornerNone);
+}
+
 static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
                           MenuIndex *cell_index, void *data) {
   if (s_lock_count == 0) {
@@ -275,33 +289,34 @@ static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
   bool hl = menu_cell_layer_is_highlighted(cell_layer);
   GColor fg = hl ? GColorWhite : GColorBlack;
 
-  const int pct_w = 44;
   const int left = 5;
-  int text_w = b.size.w - pct_w - left;
+  const int right_reserve = 68; // room for "NN% [batt]" on the subtitle line
 
-  // Battery percentage, right-aligned like an indicator.
-  if (s_lock_battery[row] >= 0 && s_lock_battery[row] <= 100) {
-    char pct[8];
-    snprintf(pct, sizeof(pct), "%d%%", s_lock_battery[row]);
-    graphics_context_set_text_color(ctx, fg);
-    graphics_draw_text(ctx, pct, fonts_get_system_font(FONT_KEY_GOTHIC_18),
-                       GRect(b.size.w - pct_w - 4, (b.size.h - 24) / 2, pct_w, 24),
-                       GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
-  }
-
-  // Lock name (top line, truncates if long).
+  // Lock name gets the whole top line (the battery no longer shares it).
   graphics_context_set_text_color(ctx, fg);
   graphics_draw_text(ctx, s_lock_names[row],
                      fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
-                     GRect(left, 0, text_w, 22),
+                     GRect(left, 0, b.size.w - left - 4, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
-  // Status word (subtitle line), tinted by state on colour displays.
+  // Subtitle line: status word on the left, battery indicator on the right.
   graphics_context_set_text_color(ctx, menu_status_color(s_lock_status[row], hl));
   graphics_draw_text(ctx, status_word(s_lock_status[row]),
                      fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(left, 22, text_w, 18),
+                     GRect(left, 22, b.size.w - right_reserve - left, 18),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+
+  if (s_lock_battery[row] >= 0 && s_lock_battery[row] <= 100) {
+    int icon_w = 16;
+    int icon_x = b.size.w - 4 - icon_w;
+    draw_mini_battery(ctx, GRect(icon_x, 22, icon_w, 18), s_lock_battery[row], fg);
+    char pct[8];
+    snprintf(pct, sizeof(pct), "%d%%", s_lock_battery[row]);
+    graphics_context_set_text_color(ctx, fg);
+    graphics_draw_text(ctx, pct, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                       GRect(icon_x - 4 - 40, 22, 40, 18),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+  }
 }
 
 static void menu_select(MenuLayer *menu_layer, MenuIndex *cell_index, void *data) {
