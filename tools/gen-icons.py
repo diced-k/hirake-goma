@@ -63,18 +63,18 @@ def ab_padlock(name, open_lock):
     # Use a smaller (16px) canvas so the whole bitmap lands inside the action
     # bar's icon area (which clips the outer few px of a wider bitmap), then draw
     # the padlock large within it.
-    P = 16
+    P = 18
     img = Image.new("RGBA", (P, P), CLEAR)
     d = ImageDraw.Draw(img)
     if open_lock:
-        d.arc((6, 1, 12, 8), start=180, end=360, fill=WHITE, width=AB_STROKE)
-        d.line([(11, 4), (11, 8)], fill=WHITE, width=AB_STROKE)     # right leg in
+        d.arc((6, 1, 14, 9), start=180, end=360, fill=WHITE, width=AB_STROKE)
+        d.line([(13, 5), (13, 9)], fill=WHITE, width=AB_STROKE)     # right leg in
     else:
-        d.arc((4, 2, 12, 10), start=180, end=360, fill=WHITE, width=AB_STROKE)
-        d.line([(4, 6), (4, 10)], fill=WHITE, width=AB_STROKE)
-        d.line([(12, 6), (12, 10)], fill=WHITE, width=AB_STROKE)
-    d.rounded_rectangle([(3, 8), (13, 15)], radius=2, fill=WHITE)
-    d.ellipse([(7, 10), (9, 12)], fill=CLEAR)                       # keyhole
+        d.arc((5, 3, 13, 11), start=180, end=360, fill=WHITE, width=AB_STROKE)
+        d.line([(5, 7), (5, 11)], fill=WHITE, width=AB_STROKE)
+        d.line([(13, 7), (13, 11)], fill=WHITE, width=AB_STROKE)
+    d.rounded_rectangle([(3, 9), (15, 16)], radius=2, fill=WHITE)
+    d.ellipse([(8, 11), (10, 14)], fill=CLEAR)                      # keyhole
     save(img, name)
 
 
