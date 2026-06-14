@@ -55,25 +55,25 @@ def make(name, open_lock):
 
 # --- Small action-bar icons (white on transparent, ~24px) -----------------
 
-ABW, ABH = 24, 24
-AB_STROKE = 3
+ABW, ABH = 20, 20
+AB_STROKE = 2
 
 
 def ab_padlock(name, open_lock):
+    # Padlock drawn small and well inside the canvas; the action bar's icon area
+    # is narrow, and the solid body clips more visibly than a thin arc, so keep
+    # generous margin on every side.
     img = Image.new("RGBA", (ABW, ABH), CLEAR)
     d = ImageDraw.Draw(img)
-    # Body, with a few px of padding from every edge.
-    d.rounded_rectangle([(5, 12), (19, 21)], radius=2, fill=WHITE)
     if open_lock:
-        d.arc((8, 3, 18, 13), start=180, end=360, fill=WHITE, width=AB_STROKE)
-        d.line([(17, 8), (17, 12)], fill=WHITE, width=AB_STROKE)   # right leg in
+        d.arc((8, 4, 14, 11), start=180, end=360, fill=WHITE, width=AB_STROKE)
+        d.line([(13, 7), (13, 11)], fill=WHITE, width=AB_STROKE)    # right leg in
     else:
-        d.arc((7, 4, 17, 14), start=180, end=360, fill=WHITE, width=AB_STROKE)
-        d.line([(7, 9), (7, 13)], fill=WHITE, width=AB_STROKE)
-        d.line([(17, 9), (17, 13)], fill=WHITE, width=AB_STROKE)
-    d.rounded_rectangle([(5, 12), (19, 21)], radius=2, fill=WHITE)  # body over legs
-    d.ellipse([(10, 14), (14, 18)], fill=CLEAR)                     # keyhole
-    d.rectangle([(11, 17), (13, 20)], fill=CLEAR)
+        d.arc((7, 5, 13, 12), start=180, end=360, fill=WHITE, width=AB_STROKE)
+        d.line([(7, 8), (7, 12)], fill=WHITE, width=AB_STROKE)
+        d.line([(13, 8), (13, 12)], fill=WHITE, width=AB_STROKE)
+    d.rounded_rectangle([(6, 11), (14, 17)], radius=2, fill=WHITE)
+    d.ellipse([(9, 13), (11, 15)], fill=CLEAR)                      # keyhole
     save(img, name)
 
 
@@ -81,8 +81,8 @@ def ab_refresh(name):
     img = Image.new("RGBA", (ABW, ABH), CLEAR)
     d = ImageDraw.Draw(img)
     # Circular arrow: arc with a gap, plus an arrowhead, all inside the canvas.
-    d.arc((4, 4, 20, 20), start=300, end=200, fill=WHITE, width=AB_STROKE)
-    d.polygon([(15, 2), (21, 6), (14, 8)], fill=WHITE)  # arrowhead near the gap
+    d.arc((3, 3, 17, 17), start=300, end=200, fill=WHITE, width=AB_STROKE)
+    d.polygon([(12, 1), (18, 5), (11, 6)], fill=WHITE)  # arrowhead near the gap
     save(img, name)
 
 
