@@ -85,19 +85,38 @@ function customClay() {
     if (pinToggle) { pinToggle.on('change', refreshPin); }
     refreshPin();
 
-    // Mask the API key and secrets (type=password) unless "Show" is toggled.
-    function setType(it, type) {
-      if (it) { it.$manipulatorTarget.set('@type', type); }
+    // Explain an empty form when saved settings exist but can't be decrypted.
+    var userData = (clayConfig.meta && clayConfig.meta.userData) || {};
+    setVisible(clayConfig.getItemById('resetNotice'), !!userData.unreadable);
+
+    // Make the SESAME Biz URL tappable where the Pebble app offers openUrl, which
+    // opens the phone's browser and leaves this page (and its input) in place.
+    var bizUrl = document.getElementById('bizUrl');
+    var pebble = window.Pebble;
+    if (bizUrl && pebble && typeof pebble.openUrl === 'function') {
+      bizUrl.setAttribute('role', 'link');
+      bizUrl.style.textDecoration = 'underline';
+      bizUrl.style.color = '#ff8a50';
+      bizUrl.style.cursor = 'pointer';
+      bizUrl.addEventListener('click', function () {
+        pebble.openUrl(bizUrl.textContent).catch(function () {});
+      });
     }
-    function applySecretVisibility() {
-      var toggle = item('showSecrets');
-      var type = (toggle && toggle.get()) ? 'text' : 'password';
-      setType(item('apiKey'), type);
-      for (var s = 0; s < MAX_LOCKS; s++) { setType(item('secret' + s), type); }
+
+    // Mask the API key and each secret (type=password) unless the "Show" toggle
+    // next to that field is on.
+    function bindMask(fieldKey, toggleKey) {
+      var field = item(fieldKey);
+      var toggle = item(toggleKey);
+      if (!field || !toggle) { return; }
+      function apply() {
+        field.$manipulatorTarget.set('@type', toggle.get() ? 'text' : 'password');
+      }
+      toggle.on('change', apply);
+      apply();
     }
-    var showToggle = item('showSecrets');
-    if (showToggle) { showToggle.on('change', applySecretVisibility); }
-    applySecretVisibility();
+    bindMask('apiKey', 'showApiKey');
+    for (var s = 0; s < MAX_LOCKS; s++) { bindMask('secret' + s, 'showSecret' + s); }
   });
 }
 
@@ -177,6 +196,14 @@ function pinRequiredFlag() {
 // Locked = a PIN is required but we can't decrypt yet (no/incorrect session PIN).
 function isLocked() {
   return pinRequiredFlag() && loadCfg() === null;
+}
+
+// Saved settings exist but can't be decrypted even though no PIN is required:
+// the account token changed (different Pebble account, or the app was installed
+// another way, e.g. sideloaded over the store version).
+function isUnreadable() {
+  return !pinRequiredFlag() && loadCfg() === null &&
+         !!localStorage.getItem(STORE_KEY);
 }
 
 // Try to unlock with a PIN entered on the watch. Returns true on success.
@@ -334,6 +361,7 @@ Pebble.addEventListener('showConfiguration', function () {
       s['secret' + i] = l ? l.secret : '';
     }
   }
+  clay.meta.userData = { unreadable: isUnreadable() };
   localStorage.setItem('clay-settings', JSON.stringify(s));
   var url = clay.generateUrl();
   localStorage.removeItem('clay-settings');

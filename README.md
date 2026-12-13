@@ -47,6 +47,26 @@ sent to the watch (only the lock names are). See [Security](#security).
 > display. Names are stored as UTF-8 and truncated on a character boundary, so
 > they never render as garbage even when some glyphs are unavailable.
 
+### Where to get these values
+
+All three are on the official SESAME Biz developer page:
+
+1. Open <https://biz.candyhouse.co/biz/developer> and log in with the same
+   account as your SESAME app. Your **API key** is at the top.
+2. Under **Demo** (デモ) → **1. Select a device** (デバイスを選択), choose
+   **Add from personally registered devices** (個人で登録済のデバイスから追加)
+   and pick your lock.
+3. Copy the **Device UUID** (デバイスUUID) and **Device secret key**
+   (デバイスシークレットキー).
+4. Optional: **Operate device** (デバイス操作) under step 2 tests the values.
+   This really moves the lock.
+
+If you re-register a lock in the SESAME app, fetch both the UUID and the secret
+key again.
+
+> The share-key QR in current SESAME app versions holds only a share token, not
+> the secret key, so the key can't be read from the QR itself.
+
 ## Testing on the emulator
 
 You can exercise the whole flow (including real SESAME API calls — pkjs runs on
@@ -102,6 +122,13 @@ settings decrypts and pre-fills your saved values, so the API key and secrets ar
 visible in the form. When it is **on**, settings open blank while locked, so the
 secrets are not shown — turn the PIN on if other people may handle your phone.
 
+**Asked to enter your keys again?** The encryption key depends on the Pebble
+account token, and your keys are stored only on the phone, with no copy anywhere
+else. The token changes when you sign in to a different Pebble account or install
+the app another way (for example, sideloading over the store version). The old
+data then can't be decrypted, so the settings page asks you to
+[enter the values again](#where-to-get-these-values).
+
 **Forgot your PIN?** Reinstalling the app does **not** help — `localStorage`
 survives reinstalls, and the saved config cannot be decrypted without the PIN (by
 design). To recover, open the settings page on the phone (it opens even while
@@ -137,7 +164,7 @@ src/
     config.js         # Clay settings page
 tools/
   set-emu-config.py   # inject credentials into the emulator (dev only)
-  decode-sesame-qr.py # extract a device secret key from a share-key QR (local)
+  decode-sesame-qr.py # extract a device secret key from an old-format share-key QR (local)
 ```
 
 ## Publish Info
@@ -157,7 +184,9 @@ tools/
   > Your SESAME API key and device secret keys are stored encrypted on your
   > phone, never in plaintext and never sent to the watch. An optional PIN
   > (entered on the watch) can lock the app so a lost watch can't open your door.
-  > Requires a SESAME Web API key (free from the Candy House dashboard).
+  > Requires a SESAME Web API key, plus the device UUID and secret key of each
+  > lock. All three are on the SESAME Biz developer page:
+  > https://biz.candyhouse.co/biz/developer
 
 - **Source code URL:** `https://github.com/diced-k/hirake-goma`
 - **Support email / website:** *(your contact)*

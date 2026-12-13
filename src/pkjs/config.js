@@ -42,6 +42,12 @@ function lockSection(i) {
           pattern: '[0-9a-fA-F]{32}',
           type: 'password'
         }
+      },
+      {
+        type: 'toggle',
+        messageKey: 'showSecret' + i,
+        label: 'Show secret key',
+        defaultValue: false
       }
     ]
   };
@@ -53,8 +59,21 @@ var config = [
     defaultValue: 'Hirake Goma'
   },
   {
+    // Hidden by customClay unless the saved settings can no longer be decrypted.
+    type: 'text',
+    id: 'resetNotice',
+    defaultValue: '<b>Please enter your keys again.</b><br>To keep your door safe, your keys are stored only on this phone, encrypted for your Pebble account and this installation. No copy is kept anywhere else. Signing in to a different Pebble account, or installing the app a different way, makes the old data unreadable, even to this app. Your lock itself is not affected.'
+  },
+  {
     type: 'text',
     defaultValue: 'SESAME (Candy House) credentials. The API key is shared across all locks; each lock needs its own UUID and secret key. Leave a slot blank to skip it. Note: lock names are shown on the watch using its built-in font, which supports Latin letters and numbers — characters from other scripts may not display.'
+  },
+  {
+    // The URL is plain text here: following a normal link would leave this page
+    // and lose anything already typed. customClay makes it tappable when the
+    // Pebble app can open it in the browser instead.
+    type: 'text',
+    defaultValue: '<b>Where to get these values:</b> in a browser, open <b id="bizUrl">https://biz.candyhouse.co/biz/developer</b> and log in with your SESAME app account. The API key is at the top; under "Demo", select your lock to see its device UUID and secret key. If you re-register a lock, copy both again. (The share QR code in the SESAME app does not contain the secret key.)'
   },
   {
     type: 'section',
@@ -67,8 +86,8 @@ var config = [
       },
       {
         type: 'toggle',
-        messageKey: 'showSecrets',
-        label: 'Show API key & secrets',
+        messageKey: 'showApiKey',
+        label: 'Show API key',
         defaultValue: false
       }
     ]
