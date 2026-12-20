@@ -33,7 +33,7 @@ Create a pull request from the current branch using `gh pr create`.
 2. Resolve the base branch once, and use that same value for every later step:
    - If `-b <branch>` was passed, use it.
    - Otherwise use the repository default: `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
-   - Run `git fetch origin <base>` and use `origin/<base>` as the ref in git commands, so a base that exists only on the remote still resolves.
+   - Run `git fetch origin <base>:refs/remotes/origin/<base>` and use `origin/<base>` as the ref in git commands, so a base that exists only on the remote still resolves (the explicit destination also works in `--single-branch` clones).
 3. Sanity-check the current branch:
    - Run `git status` and `git diff` to confirm there are no uncommitted changes the user forgot to commit. If any exist, warn and ask whether to proceed.
    - Confirm the current branch is not the base branch itself (e.g., user is on `main`). If it is, stop and explain.
