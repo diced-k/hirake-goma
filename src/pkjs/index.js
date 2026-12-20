@@ -316,16 +316,22 @@ function refreshStatus(index) {
   var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
   if (!getApiKey()) { sendError('No API key'); return; }
-  var gen = cfgGen;
+  // Settings may be saved while this is in flight; answer only if this row
+  // still holds the same lock.
+  function sameLock() {
+    var now = loadLocks()[index];
+    return !!now && now.uuid === lock.uuid;
+  }
 
   sesame.getStatus(cfgForLock(lock), function (resp) {
-    if (gen !== cfgGen) { return; }
+    if (!sameLock()) { return; }
     var dict = { Status: statusFromResponse(resp), Index: index };
     if (typeof resp.batteryPercentage === 'number') {
       dict.Battery = resp.batteryPercentage;
     }
     sendToWatch(dict);
   }, function (err) {
+    if (!sameLock()) { return; }
     sendError(err);
   });
 }
