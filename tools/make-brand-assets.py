@@ -10,9 +10,9 @@ Usage: python3 tools/make-brand-assets.py   (run from the repo root; needs Pillo
 Writes:
   store-assets/banner.png              720x320 store banner
   store-assets/icon-144.png            store icon (large)
-  store-assets/icon-48.png             store icon (small)
+  store-assets/icon-80.png             store icon (small)
   resources/images/store_icon.png      copy of icon-144
-  resources/images/store_icon_small.png copy of icon-48
+  resources/images/store_icon_small.png copy of icon-80
   resources/images/menu_icon.png       25x25 black launcher icon (built into the app)
 """
 import colorsys
@@ -136,7 +136,7 @@ def menu_icon(n=25, ss=16):
 if __name__ == "__main__":
     banner().save("store-assets/banner.png")
     for size, store, res in ((144, "store-assets/icon-144.png", "resources/images/store_icon.png"),
-                             (48, "store-assets/icon-48.png", "resources/images/store_icon_small.png")):
+                             (80, "store-assets/icon-80.png", "resources/images/store_icon_small.png")):
         im = icon(size)
         im.save(store)
         im.save(res)
