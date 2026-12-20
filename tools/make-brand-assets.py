@@ -5,7 +5,8 @@ Motif: an open padlock ("open sesame") whose keyhole is a sesame seed, filled
 with tilted rainbow bands, on a light background with faint scattered seeds.
 This is an original design; it does not use CANDY HOUSE / SESAME logos.
 
-Usage: python3 tools/make-brand-assets.py   (run from the repo root; needs Pillow)
+Usage: python3 tools/make-brand-assets.py   (run from the repo root; needs Pillow,
+       and macOS for the Avenir Next font at FONT below)
 
 Writes:
   store-assets/banner.png              720x320 store banner

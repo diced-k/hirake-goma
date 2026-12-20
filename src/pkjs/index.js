@@ -23,6 +23,9 @@ var ST_MOVING = 3;
 // whether a PIN is required (the PIN itself is never stored).
 var STORE_KEY = 'cfg_enc';
 var PIN_FLAG_KEY = 'pin_required';
+// Non-sensitive display setting: padlock icons in the watch's lock list.
+// Absent means on (the default).
+var LIST_ICONS_KEY = 'list_icons';
 
 // Runtime-only state; never persisted in plaintext.
 var state = {
@@ -189,6 +192,10 @@ function loadLocks() {
   return cfg ? cfg.locks : [];
 }
 
+function listIconsFlag() {
+  return localStorage.getItem(LIST_ICONS_KEY) !== '0';
+}
+
 function pinRequiredFlag() {
   return localStorage.getItem(PIN_FLAG_KEY) === '1';
 }
@@ -231,10 +238,37 @@ function sendError(msg) {
   sendToWatch({ ErrorMsg: msg });
 }
 
+// The watch keeps at most 31 UTF-8 bytes of each name (NAME_LEN - 1 in
+// hirake-goma.c). Cut names to that here, on a character boundary, so five long
+// names still fit the watch's 256-byte inbox together with the other values.
+var NAME_MAX_BYTES = 31;
+
+function truncateUtf8(str, maxBytes) {
+  var out = '';
+  var bytes = 0;
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    var ch = str.charAt(i);
+    var len;
+    if (c < 0x80) { len = 1; }
+    else if (c < 0x800) { len = 2; }
+    else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+      ch = str.substr(i, 2); len = 4; i++; // surrogate pair
+    } else { len = 3; }
+    if (bytes + len > maxBytes) { break; }
+    out += ch;
+    bytes += len;
+  }
+  return out;
+}
+
 function sendLockList() {
   var locks = loadLocks();
-  var names = locks.map(function (l, i) { return l.name || ('Lock ' + (i + 1)); });
-  sendToWatch({ LockCount: locks.length, LockNames: names.join('\n') });
+  var names = locks.map(function (l, i) {
+    return truncateUtf8(String(l.name || ('Lock ' + (i + 1))).replace(/\n/g, ' '), NAME_MAX_BYTES);
+  });
+  sendToWatch({ LockCount: locks.length, LockNames: names.join('\n'),
+                ListIcons: listIconsFlag() ? 1 : 0 });
 }
 
 function statusFromResponse(resp) {
@@ -247,9 +281,14 @@ function statusFromResponse(resp) {
 
 // Fetch every lock's status in parallel and push them to the watch as one
 // message, so the lock list can show each lock's state.
+// Bumped on every settings save. A status fetch started under an older
+// configuration is dropped, since its row indexes may point at other locks now.
+var cfgGen = 0;
+
 function refreshAllStatuses() {
   var locks = loadLocks();
   if (!locks.length || !getApiKey()) { return; }
+  var gen = cfgGen;
 
   var statuses = [];
   var batteries = [];
@@ -262,11 +301,11 @@ function refreshAllStatuses() {
       if (typeof resp.batteryPercentage === 'number') {
         batteries[i] = Math.max(0, Math.min(100, resp.batteryPercentage));
       }
-      if (--remaining === 0) {
+      if (--remaining === 0 && gen === cfgGen) {
         sendToWatch({ LockStatuses: statuses, LockBatteries: batteries });
       }
     }, function () {
-      if (--remaining === 0) {
+      if (--remaining === 0 && gen === cfgGen) {
         sendToWatch({ LockStatuses: statuses, LockBatteries: batteries });
       }
     });
@@ -277,14 +316,30 @@ function refreshStatus(index) {
   var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
   if (!getApiKey()) { sendError('No API key'); return; }
+  var cfg = cfgForLock(lock);
+  // Settings may be saved while this is in flight; answer only if this row
+  // still holds the same lock.
+  function sameLock() {
+    var now = loadLocks()[index];
+    return !!now && now.uuid === lock.uuid;
+  }
 
-  sesame.getStatus(cfgForLock(lock), function (resp) {
+  sesame.getStatus(cfg, function (resp) {
+    if (!sameLock()) { return; }
     var dict = { Status: statusFromResponse(resp), Index: index };
     if (typeof resp.batteryPercentage === 'number') {
       dict.Battery = resp.batteryPercentage;
     }
     sendToWatch(dict);
   }, function (err) {
+    if (!sameLock()) { return; }
+    // The error may come from credentials the user has since replaced: ask
+    // again with the current ones rather than show it.
+    var now = cfgForLock(loadLocks()[index]);
+    if (now.apiKey !== cfg.apiKey || now.secretKey !== cfg.secretKey) {
+      refreshStatus(index);
+      return;
+    }
     sendError(err);
   });
 }
@@ -350,7 +405,7 @@ Pebble.addEventListener('appmessage', function (e) {
 Pebble.addEventListener('showConfiguration', function () {
   // Prefill the form by briefly exposing the decrypted values to Clay's URL
   // generator, then immediately removing them so nothing is persisted.
-  var s = { pinRequired: pinRequiredFlag() }; // PIN itself is never prefilled
+  var s = { pinRequired: pinRequiredFlag(), listIcons: listIconsFlag() }; // PIN itself is never prefilled
   var cfg = loadCfg();
   if (cfg) {
     s.apiKey = cfg.apiKey;
@@ -408,6 +463,9 @@ Pebble.addEventListener('webviewclosed', function (e) {
   state.pin = pinOn ? val('pin') : '';
   saveCfg(cfg);
   localStorage.setItem(PIN_FLAG_KEY, pinOn ? '1' : '0');
+  localStorage.setItem(LIST_ICONS_KEY, boolVal('listIcons') ? '1' : '0');
+  cfgGen++;
 
   sendLockList();
+  refreshAllStatuses(); // the list may have changed; fetch fresh states for it
 });

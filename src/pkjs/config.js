@@ -97,6 +97,22 @@ var config = [
     items: [
       {
         type: 'heading',
+        defaultValue: 'Display'
+      },
+      {
+        type: 'toggle',
+        messageKey: 'listIcons',
+        label: 'Lock icons in list',
+        description: 'Show a closed or open padlock next to each lock in the list on the watch.',
+        defaultValue: true
+      }
+    ]
+  },
+  {
+    type: 'section',
+    items: [
+      {
+        type: 'heading',
         defaultValue: 'Security'
       },
       {
