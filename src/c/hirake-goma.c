@@ -21,6 +21,7 @@
 
 static char s_lock_names[MAX_LOCKS][NAME_LEN];
 static int s_lock_count = 0;
+static bool s_list_received = false; // false until the phone sends the lock list
 static int s_lock_status[MAX_LOCKS];   // ST_* per lock (0 = ST_UNKNOWN)
 static int s_lock_battery[MAX_LOCKS];  // 0-100, or -1 if unknown
 
@@ -323,16 +324,57 @@ static void draw_mini_battery(GContext *ctx, GRect area, int pct, GColor color) 
   graphics_fill_rect(ctx, GRect(x + 1, y + 1, fill, bh - 2), 0, GCornerNone);
 }
 
-#if defined(PBL_ROUND)
+// With no locks, the single row fills the screen to explain what to do.
 // Round screens: the focused row is centered and tall, so center the text in
 // it. The focused row shows the name plus "status  [batt] NN%"; the other rows
 // are short and show only the name.
 static int16_t menu_get_cell_height(MenuLayer *menu_layer, MenuIndex *cell_index,
                                     void *data) {
+  if (s_lock_count == 0) {
+    return layer_get_bounds(menu_layer_get_layer(menu_layer)).size.h;
+  }
+#if defined(PBL_ROUND)
   return menu_layer_is_index_selected(menu_layer, cell_index)
              ? MENU_CELL_ROUND_FOCUSED_TALL_CELL_HEIGHT
              : MENU_CELL_ROUND_UNFOCUSED_SHORT_CELL_HEIGHT;
+#else
+  return 44; // the SDK's default basic cell height
+#endif
 }
+
+// Empty state: "Loading..." until the phone answers, then a short guide to
+// adding locks from the phone, centered on the screen.
+static void menu_draw_empty(GContext *ctx, const Layer *cell_layer) {
+  GRect b = layer_get_bounds(cell_layer);
+  GColor fg = menu_cell_layer_is_highlighted(cell_layer) ? GColorWhite : GColorBlack;
+  GFont title_font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+  GFont body_font = fonts_get_system_font(FONT_KEY_GOTHIC_18);
+  int inset = PBL_IF_ROUND_ELSE(b.size.w * 12 / 100, 6);
+  int text_w = b.size.w - 2 * inset;
+  graphics_context_set_text_color(ctx, fg);
+
+  if (!s_list_received) {
+    graphics_draw_text(ctx, "Loading...", title_font,
+                       GRect(inset, (b.size.h - 30) / 2, text_w, 30),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    return;
+  }
+
+  const char *title = "No locks yet";
+  const char *body = "On your phone, open the Pebble app, go to Hirake Goma "
+                     "and tap Settings to add your SESAME locks.";
+  GRect probe = GRect(0, 0, text_w, b.size.h);
+  int body_h = graphics_text_layout_get_content_size(body, body_font, probe,
+                   GTextOverflowModeWordWrap, GTextAlignmentCenter).h;
+  const int title_h = 30;
+  int top = (b.size.h - (title_h + body_h)) / 2 - 4;
+  graphics_draw_text(ctx, title, title_font, GRect(inset, top, text_w, title_h),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  graphics_draw_text(ctx, body, body_font, GRect(inset, top + title_h, text_w, body_h + 4),
+                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+}
+
+#if defined(PBL_ROUND)
 
 static void menu_draw_row_round(GContext *ctx, const Layer *cell_layer, int row) {
   GRect b = layer_get_bounds(cell_layer);
@@ -393,7 +435,7 @@ static void menu_draw_row_round(GContext *ctx, const Layer *cell_layer, int row)
 static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
                           MenuIndex *cell_index, void *data) {
   if (s_lock_count == 0) {
-    menu_cell_basic_draw(ctx, cell_layer, "No locks", "Open Settings", NULL);
+    menu_draw_empty(ctx, cell_layer);
     return;
   }
   int row = cell_index->row;
@@ -449,9 +491,7 @@ static void menu_window_load(Window *window) {
   s_menu_layer = menu_layer_create(bounds);
   menu_layer_set_callbacks(s_menu_layer, NULL, (MenuLayerCallbacks){
                                                   .get_num_rows = menu_get_num_rows,
-#if defined(PBL_ROUND)
                                                   .get_cell_height = menu_get_cell_height,
-#endif
                                                   .draw_row = menu_draw_row,
                                                   .select_click = menu_select,
                                               });
@@ -673,6 +713,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     int count = (int)count_t->value->int32;
     if (count > MAX_LOCKS) { count = MAX_LOCKS; }
     s_lock_count = count;
+    s_list_received = true;
 
     // Names arrive newline-separated; split into the fixed array.
     parse_lock_names(names_t ? names_t->value->cstring : NULL, count);
