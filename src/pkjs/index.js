@@ -316,6 +316,7 @@ function refreshStatus(index) {
   var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
   if (!getApiKey()) { sendError('No API key'); return; }
+  var cfg = cfgForLock(lock);
   // Settings may be saved while this is in flight; answer only if this row
   // still holds the same lock.
   function sameLock() {
@@ -323,7 +324,7 @@ function refreshStatus(index) {
     return !!now && now.uuid === lock.uuid;
   }
 
-  sesame.getStatus(cfgForLock(lock), function (resp) {
+  sesame.getStatus(cfg, function (resp) {
     if (!sameLock()) { return; }
     var dict = { Status: statusFromResponse(resp), Index: index };
     if (typeof resp.batteryPercentage === 'number') {
@@ -332,6 +333,13 @@ function refreshStatus(index) {
     sendToWatch(dict);
   }, function (err) {
     if (!sameLock()) { return; }
+    // The error may come from credentials the user has since replaced: ask
+    // again with the current ones rather than show it.
+    var now = cfgForLock(loadLocks()[index]);
+    if (now.apiKey !== cfg.apiKey || now.secretKey !== cfg.secretKey) {
+      refreshStatus(index);
+      return;
+    }
     sendError(err);
   });
 }
