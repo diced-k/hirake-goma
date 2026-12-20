@@ -445,4 +445,5 @@ Pebble.addEventListener('webviewclosed', function (e) {
   localStorage.setItem(LIST_ICONS_KEY, boolVal('listIcons') ? '1' : '0');
 
   sendLockList();
+  refreshAllStatuses(); // the list may have changed; fetch fresh states for it
 });

@@ -803,11 +803,24 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   if (count_t) {
     int count = (int)count_t->value->int32;
     if (count > MAX_LOCKS) { count = MAX_LOCKS; }
+    // Status and battery are kept per row. If a row now holds a different
+    // lock (settings changed or reordered the list), its old reading belongs
+    // to the previous lock, so drop it rather than show a stale padlock.
+    char old_names[MAX_LOCKS][NAME_LEN];
+    int old_count = s_lock_count;
+    memcpy(old_names, s_lock_names, sizeof(old_names));
+
     s_lock_count = count;
     s_list_received = true;
 
     // Names arrive newline-separated; split into the fixed array.
     parse_lock_names(names_t ? names_t->value->cstring : NULL, count);
+    for (int i = 0; i < MAX_LOCKS; i++) {
+      if (i >= count || i >= old_count || strcmp(old_names[i], s_lock_names[i]) != 0) {
+        s_lock_status[i] = ST_UNKNOWN;
+        s_lock_battery[i] = -1;
+      }
+    }
     // Show "Checking..." for locks whose status hasn't arrived yet.
     for (int i = 0; i < count; i++) {
       if (s_lock_status[i] == ST_UNKNOWN) { s_lock_status[i] = ST_PENDING; }
