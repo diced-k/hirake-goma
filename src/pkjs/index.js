@@ -238,9 +238,35 @@ function sendError(msg) {
   sendToWatch({ ErrorMsg: msg });
 }
 
+// The watch keeps at most 31 UTF-8 bytes of each name (NAME_LEN - 1 in
+// hirake-goma.c). Cut names to that here, on a character boundary, so five long
+// names still fit the watch's 256-byte inbox together with the other values.
+var NAME_MAX_BYTES = 31;
+
+function truncateUtf8(str, maxBytes) {
+  var out = '';
+  var bytes = 0;
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    var ch = str.charAt(i);
+    var len;
+    if (c < 0x80) { len = 1; }
+    else if (c < 0x800) { len = 2; }
+    else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+      ch = str.substr(i, 2); len = 4; i++; // surrogate pair
+    } else { len = 3; }
+    if (bytes + len > maxBytes) { break; }
+    out += ch;
+    bytes += len;
+  }
+  return out;
+}
+
 function sendLockList() {
   var locks = loadLocks();
-  var names = locks.map(function (l, i) { return l.name || ('Lock ' + (i + 1)); });
+  var names = locks.map(function (l, i) {
+    return truncateUtf8(String(l.name || ('Lock ' + (i + 1))).replace(/\n/g, ' '), NAME_MAX_BYTES);
+  });
   sendToWatch({ LockCount: locks.length, LockNames: names.join('\n'),
                 ListIcons: listIconsFlag() ? 1 : 0 });
 }
