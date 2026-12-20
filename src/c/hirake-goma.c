@@ -21,6 +21,7 @@
 
 static char s_lock_names[MAX_LOCKS][NAME_LEN];
 static int s_lock_count = 0;
+static bool s_list_received = false; // false until the phone sends the lock list
 static int s_lock_status[MAX_LOCKS];   // ST_* per lock (0 = ST_UNKNOWN)
 static int s_lock_battery[MAX_LOCKS];  // 0-100, or -1 if unknown
 
@@ -156,9 +157,34 @@ static void control_window_load(Window *window) {
   int w = bounds.size.w - ACTION_BAR_WIDTH; // content area left of the action bar
   int h = bounds.size.h;
 
+  // Vertical layout. Rectangular screens keep the original fixed positions.
+  // Round screens place everything by proportion so it stays inside the
+  // circle and fills the taller display (Round 2 is 260x260).
+#if defined(PBL_ROUND)
+  int title_y = h * 12 / 100;
+  int icon_y = h / 2 - 31 - h * 5 / 100;  // icon is 62 px tall, sits a bit above center
+  int status_y = icon_y + 64;
+  int bar_y = h * 78 / 100;
+  int batt_y = bar_y + 14;
+#else
+  int title_y = 4;
+  int icon_y = 32;
+  int status_y = 96;
+  int bar_y = h - 40;
+  int batt_y = h - 26;
+#endif
+
   window_set_background_color(window, status_bg_color(ST_UNKNOWN));
 
-  s_title_layer = text_layer_create(GRect(0, 4, w, 24));
+#if defined(PBL_ROUND)
+  // The circle is narrow near the top: keep the title inside its chord at
+  // this row (centred with the rest of the content) and ellipsize long names.
+  int title_inset = bounds.size.w * 20 / 100;
+  s_title_layer = text_layer_create(GRect(title_inset, title_y, w - 2 * title_inset, 24));
+  text_layer_set_overflow_mode(s_title_layer, GTextOverflowModeTrailingEllipsis);
+#else
+  s_title_layer = text_layer_create(GRect(0, title_y, w, 24));
+#endif
   text_layer_set_font(s_title_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
   text_layer_set_text_alignment(s_title_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_title_layer, GColorClear);
@@ -169,14 +195,14 @@ static void control_window_load(Window *window) {
 
   s_icon_closed = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LOCK_CLOSED);
   s_icon_open = gbitmap_create_with_resource(RESOURCE_ID_IMAGE_LOCK_OPEN);
-  GRect icon_frame = GRect((w - 56) / 2, 32, 56, 62);
+  GRect icon_frame = GRect((w - 56) / 2, icon_y, 56, 62);
   s_icon_layer = bitmap_layer_create(icon_frame);
   bitmap_layer_set_compositing_mode(s_icon_layer, GCompOpSet);
   bitmap_layer_set_background_color(s_icon_layer, GColorClear);
   bitmap_layer_set_bitmap(s_icon_layer, s_icon_closed);
   layer_add_child(root, bitmap_layer_get_layer(s_icon_layer));
 
-  s_status_layer = text_layer_create(GRect(0, 96, w, 30));
+  s_status_layer = text_layer_create(GRect(0, status_y, w, 30));
   text_layer_set_font(s_status_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
   text_layer_set_text_alignment(s_status_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_status_layer, GColorClear);
@@ -184,11 +210,11 @@ static void control_window_load(Window *window) {
   text_layer_set_text(s_status_layer, "...");
   layer_add_child(root, text_layer_get_layer(s_status_layer));
 
-  s_battery_bar_layer = layer_create(GRect(0, h - 40, w, 12));
+  s_battery_bar_layer = layer_create(GRect(0, bar_y, w, 12));
   layer_set_update_proc(s_battery_bar_layer, battery_bar_update);
   layer_add_child(root, s_battery_bar_layer);
 
-  s_battery_layer = text_layer_create(GRect(0, h - 26, w, 18));
+  s_battery_layer = text_layer_create(GRect(0, batt_y, w, 18));
   text_layer_set_font(s_battery_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
   text_layer_set_text_alignment(s_battery_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_battery_layer, GColorClear);
@@ -298,13 +324,125 @@ static void draw_mini_battery(GContext *ctx, GRect area, int pct, GColor color) 
   graphics_fill_rect(ctx, GRect(x + 1, y + 1, fill, bh - 2), 0, GCornerNone);
 }
 
+// With no locks, the single row fills the screen to explain what to do.
+// Round screens: the focused row is centered and tall, so center the text in
+// it. The focused row shows the name plus "status  [batt] NN%"; the other rows
+// are short and show only the name.
+static int16_t menu_get_cell_height(MenuLayer *menu_layer, MenuIndex *cell_index,
+                                    void *data) {
+  if (s_lock_count == 0) {
+    return layer_get_bounds(menu_layer_get_layer(menu_layer)).size.h;
+  }
+#if defined(PBL_ROUND)
+  return menu_layer_is_index_selected(menu_layer, cell_index)
+             ? MENU_CELL_ROUND_FOCUSED_TALL_CELL_HEIGHT
+             : MENU_CELL_ROUND_UNFOCUSED_SHORT_CELL_HEIGHT;
+#else
+  return 44; // the SDK's default basic cell height
+#endif
+}
+
+// Empty state: "Loading..." until the phone answers, then a short guide to
+// adding locks from the phone, centered on the screen.
+static void menu_draw_empty(GContext *ctx, const Layer *cell_layer) {
+  GRect b = layer_get_bounds(cell_layer);
+  GColor fg = menu_cell_layer_is_highlighted(cell_layer) ? GColorWhite : GColorBlack;
+  GFont title_font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+  GFont body_font = fonts_get_system_font(FONT_KEY_GOTHIC_18);
+  int inset = PBL_IF_ROUND_ELSE(b.size.w * 12 / 100, 6);
+  int text_w = b.size.w - 2 * inset;
+  graphics_context_set_text_color(ctx, fg);
+
+  if (!s_list_received) {
+    graphics_draw_text(ctx, "Loading...", title_font,
+                       GRect(inset, (b.size.h - 30) / 2, text_w, 30),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    return;
+  }
+
+  const char *title = "No locks yet";
+  const char *body = "On your phone, open the Pebble app, go to Hirake Goma "
+                     "and tap Settings to add your SESAME locks.";
+  GRect probe = GRect(0, 0, text_w, b.size.h);
+  int body_h = graphics_text_layout_get_content_size(body, body_font, probe,
+                   GTextOverflowModeWordWrap, GTextAlignmentCenter).h;
+  const int title_h = 30;
+  int top = (b.size.h - (title_h + body_h)) / 2 - 4;
+  graphics_draw_text(ctx, title, title_font, GRect(inset, top, text_w, title_h),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  graphics_draw_text(ctx, body, body_font, GRect(inset, top + title_h, text_w, body_h + 4),
+                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+}
+
+#if defined(PBL_ROUND)
+
+static void menu_draw_row_round(GContext *ctx, const Layer *cell_layer, int row) {
+  GRect b = layer_get_bounds(cell_layer);
+  bool hl = menu_cell_layer_is_highlighted(cell_layer);
+  GColor fg = hl ? GColorWhite : GColorBlack;
+  GFont name_font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+  GFont sub_font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  const int inset = 8;
+  int text_w = b.size.w - 2 * inset;
+
+  if (!hl) {
+    graphics_context_set_text_color(ctx, fg);
+    graphics_draw_text(ctx, s_lock_names[row], name_font,
+                       GRect(inset, (b.size.h - 22) / 2 - 2, text_w, 22),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    return;
+  }
+
+  const char *word = status_word(s_lock_status[row]);
+  bool has_batt = s_lock_battery[row] >= 0 && s_lock_battery[row] <= 100;
+  bool has_sub = word[0] != '\0' || has_batt;
+
+  // Name (22) + subtitle (18) centered together; the name alone if no subtitle.
+  int top = (b.size.h - (has_sub ? 40 : 22)) / 2 - 2;
+  graphics_context_set_text_color(ctx, fg);
+  graphics_draw_text(ctx, s_lock_names[row], name_font, GRect(inset, top, text_w, 22),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  if (!has_sub) { return; }
+
+  // Subtitle: status word, then (if known) a battery glyph and percentage,
+  // measured so the whole group is centered.
+  char pct[8] = "";
+  if (has_batt) { snprintf(pct, sizeof(pct), "%d%%", s_lock_battery[row]); }
+  GRect probe = GRect(0, 0, text_w, 18);
+  int word_w = graphics_text_layout_get_content_size(word, sub_font, probe,
+                   GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft).w;
+  int pct_w = has_batt ? graphics_text_layout_get_content_size(pct, sub_font, probe,
+                   GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft).w : 0;
+  const int gap = 6, batt_w = 16;
+  int total = word_w + (has_batt ? gap + batt_w + 2 + pct_w : 0);
+  int x = (b.size.w - total) / 2;
+  int y = top + 22;
+
+  graphics_context_set_text_color(ctx, menu_status_color(s_lock_status[row], hl));
+  graphics_draw_text(ctx, word, sub_font, GRect(x, y, word_w + 2, 18),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  if (has_batt) {
+    x += word_w + gap;
+    draw_mini_battery(ctx, GRect(x, y, batt_w, 18), s_lock_battery[row], fg);
+    x += batt_w + 2;
+    graphics_context_set_text_color(ctx, fg);
+    graphics_draw_text(ctx, pct, sub_font, GRect(x, y, pct_w + 2, 18),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  }
+}
+#endif
+
 static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
                           MenuIndex *cell_index, void *data) {
   if (s_lock_count == 0) {
-    menu_cell_basic_draw(ctx, cell_layer, "No locks", "Open Settings", NULL);
+    menu_draw_empty(ctx, cell_layer);
     return;
   }
   int row = cell_index->row;
+#if defined(PBL_ROUND)
+  menu_draw_row_round(ctx, cell_layer, row);
+  return;
+#endif
   GRect b = layer_get_bounds(cell_layer);
   bool hl = menu_cell_layer_is_highlighted(cell_layer);
   GColor fg = hl ? GColorWhite : GColorBlack;
@@ -353,6 +491,7 @@ static void menu_window_load(Window *window) {
   s_menu_layer = menu_layer_create(bounds);
   menu_layer_set_callbacks(s_menu_layer, NULL, (MenuLayerCallbacks){
                                                   .get_num_rows = menu_get_num_rows,
+                                                  .get_cell_height = menu_get_cell_height,
                                                   .draw_row = menu_draw_row,
                                                   .select_click = menu_select,
                                               });
@@ -438,7 +577,10 @@ static void pin_window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(root);
 
-  s_pin_title_layer = text_layer_create(GRect(0, 18, bounds.size.w, 24));
+  int pin_title_y = PBL_IF_ROUND_ELSE(bounds.size.h * 18 / 100, 18);
+  int pin_hint_y = PBL_IF_ROUND_ELSE(bounds.size.h * 74 / 100, bounds.size.h - 24);
+
+  s_pin_title_layer = text_layer_create(GRect(0, pin_title_y, bounds.size.w, 24));
   text_layer_set_font(s_pin_title_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
   text_layer_set_text_alignment(s_pin_title_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_pin_title_layer, GColorClear);
@@ -452,7 +594,7 @@ static void pin_window_load(Window *window) {
   text_layer_set_background_color(s_pin_digits_layer, GColorClear);
   layer_add_child(root, text_layer_get_layer(s_pin_digits_layer));
 
-  s_pin_hint_layer = text_layer_create(GRect(0, bounds.size.h - 24, bounds.size.w, 22));
+  s_pin_hint_layer = text_layer_create(GRect(0, pin_hint_y, bounds.size.w, 22));
   text_layer_set_font(s_pin_hint_layer, fonts_get_system_font(FONT_KEY_GOTHIC_14));
   text_layer_set_text_alignment(s_pin_hint_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_pin_hint_layer, GColorClear);
@@ -571,6 +713,7 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     int count = (int)count_t->value->int32;
     if (count > MAX_LOCKS) { count = MAX_LOCKS; }
     s_lock_count = count;
+    s_list_received = true;
 
     // Names arrive newline-separated; split into the fixed array.
     parse_lock_names(names_t ? names_t->value->cstring : NULL, count);
