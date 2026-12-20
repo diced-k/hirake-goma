@@ -14,7 +14,8 @@ not committed:
     developer guide offers for marketing banners (pebble-frames.zip; the
     original link is gone, so it is fetched from the Internet Archive).
 
-Usage: python3 tools/make-store-banners.py   (run from the repo root; needs Pillow)
+Usage: python3 tools/make-store-banners.py   (run from the repo root; needs Pillow,
+       and macOS for the Avenir Next font that make-brand-assets.py uses)
 
 Reads:  store-assets/screenshots/<model>/1-list.png
 Writes: store-assets/banners/<model>.png   (720x320)
@@ -37,7 +38,7 @@ _spec.loader.exec_module(brand)
 
 PEBBLEOS = ("https://raw.githubusercontent.com/coredevices/PebbleOS/main/"
             "pebble/apps/normal/emscripten/frames/")
-LEGACY_ZIP = ("http://web.archive.org/web/20161207160610id_/"
+LEGACY_ZIP = ("https://web.archive.org/web/20161207160610id_/"
               "https://s3.amazonaws.com/developer.getpebble.com/assets/other/pebble-frames.zip")
 
 # model: (frame source, file, screen x, y, w, h, round, screen corner radius)
