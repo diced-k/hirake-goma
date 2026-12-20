@@ -16,7 +16,8 @@
       "aplite",
       "basalt",
       "diorite",
-      "emery"
+      "emery",
+      "gabbro"
     ],
     "watchapp": {
       "watchface": false
