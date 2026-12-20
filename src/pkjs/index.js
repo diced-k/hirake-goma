@@ -281,9 +281,14 @@ function statusFromResponse(resp) {
 
 // Fetch every lock's status in parallel and push them to the watch as one
 // message, so the lock list can show each lock's state.
+// Bumped on every settings save. A status fetch started under an older
+// configuration is dropped, since its row indexes may point at other locks now.
+var cfgGen = 0;
+
 function refreshAllStatuses() {
   var locks = loadLocks();
   if (!locks.length || !getApiKey()) { return; }
+  var gen = cfgGen;
 
   var statuses = [];
   var batteries = [];
@@ -296,11 +301,11 @@ function refreshAllStatuses() {
       if (typeof resp.batteryPercentage === 'number') {
         batteries[i] = Math.max(0, Math.min(100, resp.batteryPercentage));
       }
-      if (--remaining === 0) {
+      if (--remaining === 0 && gen === cfgGen) {
         sendToWatch({ LockStatuses: statuses, LockBatteries: batteries });
       }
     }, function () {
-      if (--remaining === 0) {
+      if (--remaining === 0 && gen === cfgGen) {
         sendToWatch({ LockStatuses: statuses, LockBatteries: batteries });
       }
     });
@@ -311,8 +316,10 @@ function refreshStatus(index) {
   var lock = loadLocks()[index];
   if (!lock) { sendError('No such lock'); return; }
   if (!getApiKey()) { sendError('No API key'); return; }
+  var gen = cfgGen;
 
   sesame.getStatus(cfgForLock(lock), function (resp) {
+    if (gen !== cfgGen) { return; }
     var dict = { Status: statusFromResponse(resp), Index: index };
     if (typeof resp.batteryPercentage === 'number') {
       dict.Battery = resp.batteryPercentage;
@@ -443,6 +450,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   saveCfg(cfg);
   localStorage.setItem(PIN_FLAG_KEY, pinOn ? '1' : '0');
   localStorage.setItem(LIST_ICONS_KEY, boolVal('listIcons') ? '1' : '0');
+  cfgGen++;
 
   sendLockList();
   refreshAllStatuses(); // the list may have changed; fetch fresh states for it
