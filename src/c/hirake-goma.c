@@ -175,7 +175,15 @@ static void control_window_load(Window *window) {
 
   window_set_background_color(window, status_bg_color(ST_UNKNOWN));
 
+#if defined(PBL_ROUND)
+  // The circle is narrow near the top: keep the title inside its chord at
+  // this row (centred with the rest of the content) and ellipsize long names.
+  int title_inset = bounds.size.w * 20 / 100;
+  s_title_layer = text_layer_create(GRect(title_inset, title_y, w - 2 * title_inset, 24));
+  text_layer_set_overflow_mode(s_title_layer, GTextOverflowModeTrailingEllipsis);
+#else
   s_title_layer = text_layer_create(GRect(0, title_y, w, 24));
+#endif
   text_layer_set_font(s_title_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
   text_layer_set_text_alignment(s_title_layer, GTextAlignmentCenter);
   text_layer_set_background_color(s_title_layer, GColorClear);
