@@ -22,6 +22,9 @@
 static char s_lock_names[MAX_LOCKS][NAME_LEN];
 static int s_lock_count = 0;
 static bool s_list_received = false; // false until the phone sends the lock list
+static bool s_list_icons = true;     // padlock glyphs in the lock list (setting)
+
+#define PERSIST_KEY_LIST_ICONS 1
 static int s_lock_status[MAX_LOCKS];   // ST_* per lock (0 = ST_UNKNOWN)
 static int s_lock_battery[MAX_LOCKS];  // 0-100, or -1 if unknown
 
@@ -324,12 +327,9 @@ static void draw_mini_battery(GContext *ctx, GRect area, int pct, GColor color) 
   graphics_fill_rect(ctx, GRect(x + 1, y + 1, fill, bh - 2), 0, GCornerNone);
 }
 
-// Wide screens (Pebble Time 2, Round 2) have room for a padlock glyph in the
-// lock list, so the lock state reads at a glance: closed and green when
-// locked, open and orange when unlocked.
-#if PBL_DISPLAY_WIDTH >= 200
-#define LIST_LOCK_GLYPH 1
-
+// A padlock glyph next to each lock in the list, so the state reads at a
+// glance: closed when locked, open when unlocked (green / orange on colour
+// screens). Optional via the "Lock icons in list" setting; on by default.
 static bool padlock_known(int status) {
   return status == ST_LOCKED || status == ST_UNLOCKED;
 }
@@ -341,10 +341,11 @@ static int padlock_height(int w) {
 
 // Draw a padlock `w` px wide with its top-left at `origin`. `bg` punches the
 // keyhole. Draws nothing for states other than locked/unlocked.
-static void draw_padlock(GContext *ctx, GPoint origin, int w, int status, GColor bg) {
+static void draw_padlock(GContext *ctx, GPoint origin, int w, int status,
+                         GColor fg, GColor bg) {
   if (!padlock_known(status)) { return; }
   bool open = status == ST_UNLOCKED;
-  GColor color = open ? GColorOrange : GColorJaegerGreen;
+  GColor color = PBL_IF_COLOR_ELSE(open ? GColorOrange : GColorJaegerGreen, fg);
   int d = w * 10 / 16;              // shackle diameter
   int lift = w / 4;                 // how far an open shackle rises
   int leg = w / 4;
@@ -374,7 +375,6 @@ static void draw_padlock(GContext *ctx, GPoint origin, int w, int status, GColor
                        0, GCornerNone);
   }
 }
-#endif
 
 // With no locks, the single row fills the screen to explain what to do.
 // Round screens: the focused row is centered and tall, so center the text in
@@ -390,7 +390,8 @@ static int16_t menu_get_cell_height(MenuLayer *menu_layer, MenuIndex *cell_index
              ? MENU_CELL_ROUND_FOCUSED_TALL_CELL_HEIGHT
              : MENU_CELL_ROUND_UNFOCUSED_SHORT_CELL_HEIGHT;
 #else
-  return 44; // the SDK's default basic cell height
+  // The SDK's default basic cell height on each screen size.
+  return PBL_DISPLAY_WIDTH >= 200 ? 61 : 44;
 #endif
 }
 
@@ -434,7 +435,7 @@ static void draw_round_name(GContext *ctx, GRect b, int row, int y, int glyph_w,
                             GColor fg, GColor bg) {
   GFont name_font = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
   const int inset = 8, gap = 5;
-  bool glyph = padlock_known(s_lock_status[row]);
+  bool glyph = s_list_icons && padlock_known(s_lock_status[row]);
   int avail = b.size.w - 2 * inset - (glyph ? glyph_w + gap : 0);
   int name_w = graphics_text_layout_get_content_size(s_lock_names[row], name_font,
                    GRect(0, 0, avail, 22), GTextOverflowModeTrailingEllipsis,
@@ -445,7 +446,7 @@ static void draw_round_name(GContext *ctx, GRect b, int row, int y, int glyph_w,
   if (glyph) {
     // Center the glyph on the text's x-height band (Gothic 18 sits low).
     int gh = padlock_height(glyph_w);
-    draw_padlock(ctx, GPoint(x, y + 14 - gh / 2), glyph_w, s_lock_status[row], bg);
+    draw_padlock(ctx, GPoint(x, y + 14 - gh / 2), glyph_w, s_lock_status[row], fg, bg);
     x += glyph_w + gap;
   }
   graphics_context_set_text_color(ctx, fg);
@@ -518,40 +519,43 @@ static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
   bool hl = menu_cell_layer_is_highlighted(cell_layer);
   GColor fg = hl ? GColorWhite : GColorBlack;
 
-#if defined(LIST_LOCK_GLYPH)
-  // Padlock column on the left, vertically centered in the row.
-  const int glyph_w = 16;
-  draw_padlock(ctx, GPoint(7, (b.size.h - padlock_height(glyph_w)) / 2), glyph_w,
-               s_lock_status[row], hl ? GColorBlack : GColorWhite);
-  const int left = 7 + glyph_w + 8;
-#else
-  const int left = 5;
-#endif
+  // Optional padlock column on the left, vertically centered in the row;
+  // smaller on the 144 px screens to leave room for the name.
+  int left = 5;
+  if (s_list_icons) {
+    const int glyph_w = PBL_DISPLAY_WIDTH >= 200 ? 16 : 12;
+    const int glyph_x = PBL_DISPLAY_WIDTH >= 200 ? 7 : 5;
+    draw_padlock(ctx, GPoint(glyph_x, (b.size.h - padlock_height(glyph_w)) / 2), glyph_w,
+                 s_lock_status[row], fg, hl ? GColorBlack : GColorWhite);
+    left = glyph_x + glyph_w + (PBL_DISPLAY_WIDTH >= 200 ? 8 : 5);
+  }
   const int right_reserve = 68; // room for "NN% [batt]" on the subtitle line
+  // Name (22) + subtitle (18) block, vertically centered in taller rows.
+  const int top = (b.size.h - 44) / 2;
 
   // Lock name gets the whole top line (the battery no longer shares it).
   graphics_context_set_text_color(ctx, fg);
   graphics_draw_text(ctx, s_lock_names[row],
                      fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
-                     GRect(left, 0, b.size.w - left - 4, 22),
+                     GRect(left, top, b.size.w - left - 4, 22),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   // Subtitle line: status word on the left, battery indicator on the right.
   graphics_context_set_text_color(ctx, menu_status_color(s_lock_status[row], hl));
   graphics_draw_text(ctx, status_word(s_lock_status[row]),
                      fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(left, 22, b.size.w - right_reserve - left, 18),
+                     GRect(left, top + 22, b.size.w - right_reserve - left, 18),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
   if (s_lock_battery[row] >= 0 && s_lock_battery[row] <= 100) {
     int icon_w = 16;
     int icon_x = b.size.w - 4 - icon_w;
-    draw_mini_battery(ctx, GRect(icon_x, 22, icon_w, 18), s_lock_battery[row], fg);
+    draw_mini_battery(ctx, GRect(icon_x, top + 22, icon_w, 18), s_lock_battery[row], fg);
     char pct[8];
     snprintf(pct, sizeof(pct), "%d%%", s_lock_battery[row]);
     graphics_context_set_text_color(ctx, fg);
     graphics_draw_text(ctx, pct, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                       GRect(icon_x - 4 - 40, 22, 40, 18),
+                       GRect(icon_x - 4 - 40, top + 22, 40, 18),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
   }
 }
@@ -772,6 +776,14 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
   Tuple *battery_t = dict_find(iterator, MESSAGE_KEY_Battery);
   Tuple *index_t = dict_find(iterator, MESSAGE_KEY_Index);
   Tuple *error_t = dict_find(iterator, MESSAGE_KEY_ErrorMsg);
+  Tuple *icons_t = dict_find(iterator, MESSAGE_KEY_ListIcons);
+
+  // Display setting: keep it on the watch so the list draws right at launch.
+  if (icons_t) {
+    s_list_icons = icons_t->value->int32 != 0;
+    persist_write_bool(PERSIST_KEY_LIST_ICONS, s_list_icons);
+    if (s_menu_layer) { menu_layer_reload_data(s_menu_layer); }
+  }
 
   // PIN handshake.
   if (pin_req_t) {
@@ -869,6 +881,9 @@ static void outbox_failed_callback(DictionaryIterator *iterator,
 // --- App lifecycle --------------------------------------------------------
 
 static void init(void) {
+  if (persist_exists(PERSIST_KEY_LIST_ICONS)) {
+    s_list_icons = persist_read_bool(PERSIST_KEY_LIST_ICONS);
+  }
   for (int i = 0; i < MAX_LOCKS; i++) {
     s_lock_status[i] = ST_UNKNOWN;
     s_lock_battery[i] = -1;

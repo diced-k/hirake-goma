@@ -23,6 +23,9 @@ var ST_MOVING = 3;
 // whether a PIN is required (the PIN itself is never stored).
 var STORE_KEY = 'cfg_enc';
 var PIN_FLAG_KEY = 'pin_required';
+// Non-sensitive display setting: padlock icons in the watch's lock list.
+// Absent means on (the default).
+var LIST_ICONS_KEY = 'list_icons';
 
 // Runtime-only state; never persisted in plaintext.
 var state = {
@@ -189,6 +192,10 @@ function loadLocks() {
   return cfg ? cfg.locks : [];
 }
 
+function listIconsFlag() {
+  return localStorage.getItem(LIST_ICONS_KEY) !== '0';
+}
+
 function pinRequiredFlag() {
   return localStorage.getItem(PIN_FLAG_KEY) === '1';
 }
@@ -234,7 +241,8 @@ function sendError(msg) {
 function sendLockList() {
   var locks = loadLocks();
   var names = locks.map(function (l, i) { return l.name || ('Lock ' + (i + 1)); });
-  sendToWatch({ LockCount: locks.length, LockNames: names.join('\n') });
+  sendToWatch({ LockCount: locks.length, LockNames: names.join('\n'),
+                ListIcons: listIconsFlag() ? 1 : 0 });
 }
 
 function statusFromResponse(resp) {
@@ -350,7 +358,7 @@ Pebble.addEventListener('appmessage', function (e) {
 Pebble.addEventListener('showConfiguration', function () {
   // Prefill the form by briefly exposing the decrypted values to Clay's URL
   // generator, then immediately removing them so nothing is persisted.
-  var s = { pinRequired: pinRequiredFlag() }; // PIN itself is never prefilled
+  var s = { pinRequired: pinRequiredFlag(), listIcons: listIconsFlag() }; // PIN itself is never prefilled
   var cfg = loadCfg();
   if (cfg) {
     s.apiKey = cfg.apiKey;
@@ -408,6 +416,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   state.pin = pinOn ? val('pin') : '';
   saveCfg(cfg);
   localStorage.setItem(PIN_FLAG_KEY, pinOn ? '1' : '0');
+  localStorage.setItem(LIST_ICONS_KEY, boolVal('listIcons') ? '1' : '0');
 
   sendLockList();
 });

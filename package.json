@@ -34,7 +34,8 @@
       "LockBatteries",
       "PinRequired",
       "Pin",
-      "PinResult"
+      "PinResult",
+      "ListIcons"
     ],
     "resources": {
       "media": [
