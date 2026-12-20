@@ -75,6 +75,18 @@
     },
     "capabilities": [
       "configurable"
+    ],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "app.candyhouse.co"
+          ]
+        },
+        "reason": "To read and control your SESAME locks via the CANDY HOUSE Web API",
+        "required": true
+      }
     ]
   }
 }
