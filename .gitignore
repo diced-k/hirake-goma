@@ -5,3 +5,5 @@ node_modules/
 *.pbw
 .DS_Store
 emu-config.local.json
+.frames-cache/
+__pycache__/
