@@ -135,6 +135,48 @@ test('a sync that races with turning the PIN on stores nothing', async () => {
   assert.equal(p.secure.size, 0);
 });
 
+test('a PIN turned on during a storage call still counts', async () => {
+  const p = phone();
+  const during = (method) => {
+    const original = p.secure[method].bind(p.secure);
+    p.secure[method] = (...args) => {
+      const result = original(...args);
+      p.local.setItem('pin_required', '1');
+      return result;
+    };
+    return () => { delete p.secure[method]; p.local.removeItem('pin_required'); };
+  };
+  let restore = during('setItem');
+  await p.sync(CFG);
+  assert.equal(p.secure.size, 0);
+  restore();
+
+  const q = await configured();
+  p.secure = q.secure;
+  restore = during('getItem');
+  assert.equal((await p.act('lock', { name: 'Front Door' })).code, 'AUTH_REQUIRED');
+  assert.equal(p.requests.length, 0);
+  assert.equal(p.secure.size, 0);
+  restore();
+});
+
+test('the one-time key does not depend on the random source alone', async () => {
+  const sync = require('../src/pkjs/plugin-sync').sync;
+  const crypto = require('../src/pkjs/crypto');
+  const original = crypto.randomBytes;
+  const keys = [];
+  crypto.randomBytes = (n) => new Array(n).fill(1);
+  try {
+    for (const secret of [7, 8]) {
+      global.localStorage = new Store();
+      global.Pebble = { invokeAction: (r) => { keys.push(r.args.key); return Promise.resolve({ ok: true }); } };
+      sync(manifest.uuid, CFG, new Array(16).fill(secret));
+    }
+  } finally { crypto.randomBytes = original; }
+  assert.match(keys[0], /^[0-9a-f]{32}$/);
+  assert.notEqual(keys[0], keys[1]);
+});
+
 test('source reports each lock, with only declared shapes and no device UUID', async () => {
   const p = await configured();
   p.respondTo = (url) => ({ status: 200, body: {

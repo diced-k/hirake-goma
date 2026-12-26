@@ -22,19 +22,22 @@ var CLEARED = 'cleared';
 var latest = 0;
 
 // cfg: the config to hand over, or null to erase the plugin's copy.
-// fingerprintKey: 16 bytes, used so the stored fingerprint reveals nothing.
-function sync(appUuid, cfg, fingerprintKey) {
+// secretKey: 16 bytes known only to pkjs. Keys the stored fingerprint and the
+// one-time key; neither reveals it.
+function sync(appUuid, cfg, secretKey) {
   // Pebble app versions without plugins.
   if (typeof Pebble.invokeAction !== 'function') { return; }
 
   var mark = cfg
-    ? aes.bytesToHex(aes.aesCmac(fingerprintKey, crypto.strToBytes(JSON.stringify(cfg))))
+    ? aes.bytesToHex(aes.aesCmac(secretKey, crypto.strToBytes(JSON.stringify(cfg))))
     : CLEARED;
   if (localStorage.getItem(SYNCED_KEY) === mark) { return; }
   localStorage.removeItem(SYNCED_KEY);
 
   var id = ++latest;
-  var key = crypto.randomBytes(16);
+  // Some phones' JavaScript has no secure random source, so don't rely on
+  // randomBytes alone: without secretKey the result can't be predicted.
+  var key = aes.aesCmac(secretKey, crypto.randomBytes(32));
   localStorage.setItem(HANDOFF_KEY, crypto.encryptJSON({ cfg: cfg }, key));
 
   function finish(result) {

@@ -43,12 +43,17 @@ function instanceIdOf(lock) {
 // The PIN guards every way of operating the locks, and nothing here can ask for
 // it, so with a PIN set the plugin holds no credentials at all. pkjs erases them
 // when the PIN is turned on; checking the flag too covers a sync that failed.
+function pinRequired() {
+  return localStorage.getItem(PIN_FLAG_KEY) === '1';
+}
+
 async function loadCfg() {
-  if (localStorage.getItem(PIN_FLAG_KEY) === '1') {
+  var stored = await Pebble.secureStorage.getItem(CFG_KEY);
+  // Checked after the read, so a PIN turned on meanwhile counts.
+  if (pinRequired()) {
     await Pebble.secureStorage.removeItem(CFG_KEY);
     throw pluginError('AUTH_REQUIRED', 'Not available while Hirake Goma requires a PIN');
   }
-  var stored = await Pebble.secureStorage.getItem(CFG_KEY);
   if (!stored) {
     throw pluginError('AUTH_REQUIRED', 'Set up Hirake Goma, then open it once on the watch');
   }
@@ -160,9 +165,11 @@ async function syncCredentials(args) {
   var blob = localStorage.getItem(pluginSync.HANDOFF_KEY);
   var handoff = blob && crypto.decryptJSON(blob, aes.hexToBytes(String(args.key || '')));
   if (!handoff) { throw pluginError('INVALID_ARGS', 'Nothing to sync'); }
-  if (handoff.cfg && localStorage.getItem(PIN_FLAG_KEY) !== '1') {
+  if (handoff.cfg && !pinRequired()) {
     await Pebble.secureStorage.setItem(CFG_KEY, JSON.stringify(handoff.cfg));
-  } else {
+  }
+  // Checked again after the write, in case a PIN was turned on meanwhile.
+  if (!handoff.cfg || pinRequired()) {
     await Pebble.secureStorage.removeItem(CFG_KEY);
   }
   localStorage.removeItem(pluginSync.HANDOFF_KEY);
