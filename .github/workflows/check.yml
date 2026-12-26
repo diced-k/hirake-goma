@@ -1,0 +1,42 @@
+name: Check
+
+on:
+  pull_request:
+    paths-ignore: ['**.md']
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+# Installs the SDK the way Core Devices does for its own apps:
+# https://github.com/coredevices/pebble-apps/blob/main/.github/workflows/check.yml
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install Pebble SDK
+        run: |
+          pipx install uv  # pebble-tool 5.1+ builds the SDK's venv with uv
+          pipx install pebble-tool
+          pebble sdk install latest
+
+      - name: Build
+        run: |
+          pebble build
+          ls -l build/*.pbw
+
+      - name: Test
+        run: npm test --if-present
