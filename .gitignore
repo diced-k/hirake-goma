@@ -7,3 +7,4 @@ node_modules/
 emu-config.local.json
 .frames-cache/
 __pycache__/
+src/plugin/plugin.gen.js

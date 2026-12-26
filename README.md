@@ -23,12 +23,32 @@ the stored config — see [Security](#security).
 
 ## Controls
 
-| Button        | Action          |
-| ------------- | --------------- |
-| Up            | Lock            |
-| Select        | Toggle          |
-| Down          | Unlock          |
-| Select (long) | Refresh status  |
+Pick a lock from the list, then on its screen:
+
+| Button | Action                     |
+| ------ | -------------------------- |
+| Up     | Unlock                     |
+| Select | Refresh status and battery |
+| Down   | Lock                       |
+
+## Plugin
+
+The app includes a [Pebble plugin](https://developer.repebble.com/guides/plugins/),
+so other watchfaces and apps (and the Index 01 assistant) can use your locks too.
+It needs Pebble mobile app 2.0.0 or later; the watchapp itself does not.
+
+| Kind   | Name          | What it offers                                         |
+| ------ | ------------- | ------------------------------------------------------ |
+| Source | `home/device` | Each lock's `name`, `type`, `locked` state and `battery` |
+| Action | `lock`        | Locks one door, chosen by `instanceId` or `name`         |
+
+- **It cannot unlock.** Unlocking is only possible from the watchapp.
+- By default the Pebble app asks you before another app locks a door, or reads your
+  locks' state if that app can send data off the phone. The Index assistant is
+  part of the Pebble app and is not asked.
+- It is **off while *Require PIN* is on**, since nothing there can ask for the PIN.
+- After installing or updating, open the watchapp once so the plugin receives
+  your settings.
 
 ## Configuration
 
@@ -106,6 +126,10 @@ they are not stored in plaintext.
   in pkjs `localStorage` — never in plaintext. The key is derived from the
   Pebble account token, so a raw `localStorage` / backup dump yields only
   ciphertext.
+- **Plugin copy:** the plugin can't derive that key, so it keeps its own copy in
+  `Pebble.secureStorage`, which the phone's keystore encrypts and only the plugin
+  can read. The copy is handed over encrypted under a one-time key, updated when
+  you save settings, and erased when you turn *Require PIN* on.
 - **On the watch:** secrets are never sent to the watch — only the lock names.
 - **Optional PIN:** turn on *Require PIN* in settings to mix a 4-digit PIN into
   the encryption key. You then enter the PIN on the watch to unlock the app each
@@ -149,7 +173,11 @@ Requires the [Pebble SDK / `pebble` tool](https://github.com/pebble-dev/pebble-t
 ```sh
 pebble build
 pebble install --emulator basalt   # or --phone <ip> for a real watch
+npm test                           # plugin and credential sync tests
 ```
+
+The SDK doesn't resolve `require()` in a plugin script, so the build first bundles
+`src/plugin/index.js` into `src/plugin/plugin.gen.js` (gitignored).
 
 ## Layout
 
@@ -162,7 +190,10 @@ src/
     aes.js            # pure-JS AES-128 + AES-CMAC primitives
     crypto.js         # at-rest config encryption (key derivation, CTR, tag)
     config.js         # Clay settings page
+    plugin-sync.js    # hands the config to the plugin
+  plugin/index.js     # plugin: lock state source and lock action
 tools/
+  bundle_plugin.py    # bundle the plugin script (run by the build)
   set-emu-config.py   # inject credentials into the emulator (dev only)
   decode-sesame-qr.py # extract a device secret key from an old-format share-key QR (local)
 ```
@@ -180,6 +211,12 @@ tools/
   > Up to unlock, Down to lock, and the middle button to refresh status and
   > battery. The list shows each lock's state and battery at a glance. Supports
   > multiple locks.
+  >
+  > Includes a plugin (Pebble mobile app 2.0.0 or later), so other watchfaces and
+  > apps can show whether your doors are locked, and lock them with your
+  > permission. For safety, the plugin can only lock, not unlock; unlocking works
+  > in this app as usual. Unlocking from the plugin is being considered for a
+  > future version. The plugin is off while a PIN is required.
   >
   > Your SESAME API key and device secret keys are stored encrypted on your
   > phone, never in plaintext and never sent to the watch. An optional PIN
