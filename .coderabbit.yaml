@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Copilot reviews pull requests here. CodeRabbit runs only when asked, with
+# "@coderabbitai review" in a pull request comment.
+reviews:
+  auto_review:
+    enabled: false
+  review_status: false
