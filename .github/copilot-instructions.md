@@ -1,0 +1,6 @@
+- The plugin must never be able to unlock a door.
+- Secrets must never be logged, sent to the watch, or passed as plugin action arguments.
+- While a PIN is required, the plugin must hold no credentials.
+- src/pkjs runs in old phone JavaScript engines: keep it ES5. src/plugin may use modern syntax.
+- Comment only on bugs, security and data loss. Skip style and naming.
+- Write reviews in Japanese.
