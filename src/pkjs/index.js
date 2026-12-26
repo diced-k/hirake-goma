@@ -2,6 +2,9 @@ var Clay = require('@rebble/clay');
 var clayConfig = require('./config');
 var sesame = require('./sesame');
 var crypto = require('./crypto');
+var pluginSync = require('./plugin-sync');
+
+var APP_UUID = require('../../package.json').pebble.uuid;
 
 var MAX_LOCKS = 5;
 
@@ -222,6 +225,14 @@ function tryUnlock(pin) {
   return false;
 }
 
+// Give the plugin the current config. It gets none (and drops what it had) while
+// a PIN is required, or when we can't read the config ourselves.
+function syncPlugin() {
+  var cfg = pinRequiredFlag() ? null : loadCfg();
+  if (cfg && (!cfg.apiKey || !cfg.locks.length)) { cfg = null; }
+  pluginSync.sync(APP_UUID, cfg, currentKey());
+}
+
 // --- Watch messaging ------------------------------------------------------
 
 function cfgForLock(lock) {
@@ -272,11 +283,12 @@ function sendLockList() {
 }
 
 function statusFromResponse(resp) {
-  var s = (resp && resp.CHSesame2Status) ? resp.CHSesame2Status : '';
-  if (s.indexOf('unlocked') === 0) { return ST_UNLOCKED; }
-  if (s.indexOf('locked') === 0) { return ST_LOCKED; }
-  if (s.indexOf('mov') === 0) { return ST_MOVING; }
-  return ST_UNKNOWN;
+  switch (sesame.stateOf(resp)) {
+    case 'unlocked': return ST_UNLOCKED;
+    case 'locked': return ST_LOCKED;
+    case 'moving': return ST_MOVING;
+    default: return ST_UNKNOWN;
+  }
 }
 
 // Fetch every lock's status in parallel and push them to the watch as one
@@ -380,6 +392,7 @@ Pebble.addEventListener('ready', function () {
     sendLockList();
     refreshAllStatuses();
   }
+  syncPlugin();
 });
 
 Pebble.addEventListener('appmessage', function (e) {
@@ -465,6 +478,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   localStorage.setItem(PIN_FLAG_KEY, pinOn ? '1' : '0');
   localStorage.setItem(LIST_ICONS_KEY, boolVal('listIcons') ? '1' : '0');
   cfgGen++;
+  syncPlugin();
 
   sendLockList();
   refreshAllStatuses(); // the list may have changed; fetch fresh states for it

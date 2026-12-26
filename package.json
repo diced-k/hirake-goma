@@ -4,6 +4,9 @@
   "version": "2.1.0",
   "license": "MIT",
   "private": true,
+  "scripts": {
+    "test": "python3 tools/bundle_plugin.py && node --test"
+  },
   "keywords": [
     "pebble-app"
   ],
@@ -86,7 +89,92 @@
         "reason": "To read and control your SESAME locks via the CANDY HOUSE Web API",
         "required": true
       }
-    ]
+    ],
+    "plugin": {
+      "description": "The user's SESAME smart locks: whether each door is locked, and the lock's battery. Can lock a door, but not unlock it.",
+      "script": "src/plugin/plugin.gen.js",
+      "definesPermissions": [
+        {
+          "name": "ReadLocks",
+          "label": "See whether your doors are locked",
+          "kind": "read"
+        },
+        {
+          "name": "LockDoors",
+          "label": "Lock your doors",
+          "kind": "write"
+        }
+      ],
+      "sources": [
+        {
+          "category": "home",
+          "items": [
+            "device"
+          ],
+          "properties": {
+            "name": [
+              "shortText"
+            ],
+            "type": [
+              "shortText"
+            ],
+            "locked": [
+              "boolean",
+              "shortText"
+            ],
+            "battery": [
+              "numericValue",
+              "shortText"
+            ]
+          },
+          "supportsMultiple": true,
+          "suggestedRefreshIntervalSec": 300,
+          "callerPermissions": [
+            "ReadLocks"
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "name": "lock",
+          "description": "Lock a SESAME smart lock. Give instanceId or name; both can be left out if there is only one lock. Cannot unlock.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string",
+                "description": "Id from the home/device source."
+              },
+              "name": {
+                "type": "string",
+                "description": "Lock name, or part of it, case-insensitive."
+              }
+            }
+          },
+          "targets": [
+            "home/device/locked"
+          ],
+          "callerPermissions": [
+            "LockDoors"
+          ]
+        },
+        {
+          "name": "sync_credentials",
+          "description": "Internal to the Hirake Goma app. Never call this; it does nothing for other callers.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ]
+          }
+        }
+      ]
+    }
   },
   "dependencies": {
     "@rebble/clay": "^1.1.0"

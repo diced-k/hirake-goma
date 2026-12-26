@@ -124,7 +124,7 @@ var config = [
       {
         type: 'text',
         id: 'pinHelp',
-        defaultValue: 'When on, you must enter this 4-digit PIN on the watch to unlock the app each time it opens. Re-enter the PIN below every time you save settings.'
+        defaultValue: 'When on, you must enter this 4-digit PIN on the watch to unlock the app each time it opens. Re-enter the PIN below every time you save settings. While it is on, other watchfaces and apps cannot see or lock your doors through this app\'s plugin.'
       },
       {
         type: 'input',

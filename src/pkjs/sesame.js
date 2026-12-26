@@ -19,6 +19,24 @@ function generateSign(secretKeyHex) {
   return aes.bytesToHex(aes.aesCmac(aes.hexToBytes(secretKeyHex), message));
 }
 
+// The signed JSON body of a control request.
+function commandBody(cfg, cmd) {
+  return JSON.stringify({
+    cmd: cmd,
+    history: cfg.historyName || 'UGViYmxl', // base64("Pebble")
+    sign: generateSign(cfg.secretKey)
+  });
+}
+
+// 'locked', 'unlocked', 'moving' or 'unknown', from a status response.
+function stateOf(resp) {
+  var s = (resp && resp.CHSesame2Status) ? resp.CHSesame2Status : '';
+  if (s.indexOf('unlocked') === 0) { return 'unlocked'; }
+  if (s.indexOf('locked') === 0) { return 'locked'; }
+  if (s.indexOf('mov') === 0) { return 'moving'; }
+  return 'unknown';
+}
+
 // --- API ------------------------------------------------------------------
 
 // cfg: { apiKey, deviceUUID, secretKey, historyName(base64) }
@@ -42,11 +60,7 @@ function getStatus(cfg, onSuccess, onError) {
 }
 
 function sendCommand(cfg, cmd, onSuccess, onError) {
-  var body = JSON.stringify({
-    cmd: cmd,
-    history: cfg.historyName || 'UGViYmxl', // base64("Pebble")
-    sign: generateSign(cfg.secretKey)
-  });
+  var body = commandBody(cfg, cmd);
   var req = new XMLHttpRequest();
   req.open('POST', API_BASE + '/' + cfg.deviceUUID + '/cmd', true);
   req.setRequestHeader('x-api-key', cfg.apiKey);
@@ -63,6 +77,9 @@ function sendCommand(cfg, cmd, onSuccess, onError) {
 }
 
 module.exports = {
+  API_BASE: API_BASE,
+  commandBody: commandBody,
+  stateOf: stateOf,
   CMD: CMD,
   getStatus: getStatus,
   sendCommand: sendCommand,

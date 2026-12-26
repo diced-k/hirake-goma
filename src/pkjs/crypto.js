@@ -66,6 +66,12 @@ function bytesToStr(bytes) {
 
 function randomBytes(n) {
   var b = new Array(n);
+  var webCrypto = (typeof globalThis !== 'undefined') && globalThis.crypto;
+  if (webCrypto && webCrypto.getRandomValues) {
+    var random = webCrypto.getRandomValues(new Uint8Array(n));
+    for (var j = 0; j < n; j++) { b[j] = random[j]; }
+    return b;
+  }
   for (var i = 0; i < n; i++) {
     b[i] = Math.floor(Math.random() * 256) & 0xff;
   }
@@ -126,6 +132,8 @@ function decryptJSON(hex, keyBytes) {
 }
 
 module.exports = {
+  strToBytes: strToBytes,
+  randomBytes: randomBytes,
   deriveKey: deriveKey,
   encryptJSON: encryptJSON,
   decryptJSON: decryptJSON
