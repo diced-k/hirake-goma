@@ -3,4 +3,4 @@
 - While a PIN is required, the plugin must hold no credentials.
 - src/pkjs runs in old phone JavaScript engines: keep it ES5. src/plugin may use modern syntax.
 - Comment only on bugs, security and data loss. Skip style and naming.
-- Write reviews in English.
+- Write everything in English: reviews, pull request descriptions, commit messages, code comments and docs.
