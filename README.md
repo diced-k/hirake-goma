@@ -23,12 +23,13 @@ the stored config — see [Security](#security).
 
 ## Controls
 
-| Button        | Action          |
-| ------------- | --------------- |
-| Up            | Lock            |
-| Select        | Toggle          |
-| Down          | Unlock          |
-| Select (long) | Refresh status  |
+Pick a lock from the list, then on its screen:
+
+| Button | Action                     |
+| ------ | -------------------------- |
+| Up     | Unlock                     |
+| Select | Refresh status and battery |
+| Down   | Lock                       |
 
 ## Plugin
 
@@ -210,6 +211,12 @@ tools/
   > Up to unlock, Down to lock, and the middle button to refresh status and
   > battery. The list shows each lock's state and battery at a glance. Supports
   > multiple locks.
+  >
+  > Includes a plugin (Pebble mobile app 2.0.0 or later), so other watchfaces and
+  > apps can show whether your doors are locked, and lock them with your
+  > permission. For safety, the plugin can only lock, not unlock; unlocking works
+  > in this app as usual. Unlocking from the plugin is being considered for a
+  > future version. The plugin is off while a PIN is required.
   >
   > Your SESAME API key and device secret keys are stored encrypted on your
   > phone, never in plaintext and never sent to the watch. An optional PIN
